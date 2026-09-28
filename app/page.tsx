@@ -1,69 +1,225 @@
-import Image from "next/image";
+import { createReadClient } from '@/lib/supabase/server'
+import { MattersTable } from '@/components/MattersTable'
+import { SyncButton } from '@/components/SyncButton'
+import { BarList } from '@/components/BarList'
+import { AttentionPanel } from '@/components/AttentionPanel'
+import { KpiRow } from '@/components/KpiRow'
+import { TeamPerformanceTable } from '@/components/TeamPerformanceTable'
+import {
+  ATTENTION_STAGES,
+  PIPELINE_STAGE_ORDER,
+  SUBMITTED_WAITING_STAGES,
+  ordinalColor,
+} from '@/lib/dashboard/stages'
 
-export default function Home() {
+type Matter = {
+  id: number
+  display_number: string | null
+  description: string | null
+  client_name: string | null
+  responsible_attorney: string | null
+  responsible_staff: string | null
+  originating_attorney: string | null
+  practice_area: string | null
+  status: string | null
+  matter_stage: string | null
+  open_date: string | null
+  pending_date: string | null
+  close_date: string | null
+  location: string | null
+  billable: boolean | null
+  applicant_count: number | null
+  submission_date: string | null
+}
+
+function daysOpen(openDate: string | null): number | null {
+  if (!openDate) return null
+  return Math.floor((Date.now() - new Date(openDate).getTime()) / (1000 * 60 * 60 * 24))
+}
+
+function groupCount<T>(
+  items: T[],
+  keyFn: (item: T) => string | null
+): { label: string; count: number }[] {
+  const map = new Map<string, number>()
+  for (const item of items) {
+    const key = keyFn(item) ?? 'Unassigned'
+    map.set(key, (map.get(key) ?? 0) + 1)
+  }
+  return Array.from(map.entries())
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+}
+
+export default async function DashboardPage() {
+  const supabase = createReadClient()
+
+  const now = new Date()
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10)
+  const monthLabel = now.toLocaleString('en-US', { month: 'long', year: 'numeric' })
+
+  const [{ data, error }, { count: closedCount }, { data: submittedThisMonth }] = await Promise.all([
+    supabase.from('matters').select('*').neq('status', 'Closed').order('open_date', { ascending: false }),
+    supabase.from('matters').select('*', { count: 'exact', head: true }).eq('status', 'Closed'),
+    // Not scoped to active matters — a matter submitted and closed within
+    // the same month should still count toward that month's submissions.
+    supabase
+      .from('matters')
+      .select('responsible_staff, applicant_count')
+      .gte('submission_date', monthStart)
+      .lt('submission_date', monthEnd),
+  ])
+
+  if (error) {
+    return <div className="p-8 text-red-600">Failed to load matters: {error.message}</div>
+  }
+
+  const matters = (data ?? []) as Matter[]
+
+  const pipeline = PIPELINE_STAGE_ORDER.map((stage, i) => ({
+    label: stage,
+    count: matters.filter((m) => m.matter_stage === stage).length,
+    color: ordinalColor(i, PIPELINE_STAGE_ORDER.length),
+  }))
+  const otherStageCount = matters.filter(
+    (m) =>
+      m.matter_stage &&
+      !PIPELINE_STAGE_ORDER.includes(m.matter_stage) &&
+      !ATTENTION_STAGES.includes(m.matter_stage)
+  ).length
+  if (otherStageCount > 0) {
+    pipeline.push({ label: 'Other', count: otherStageCount, color: '#898781' })
+  }
+
+  const byLeadConsultant = groupCount(matters, (m) => m.responsible_attorney)
+  const byCaseOfficer = groupCount(matters, (m) => m.responsible_staff)
+  const byCaseType = groupCount(matters, (m) => m.practice_area)
+
+  // Roster comes from current active case load, so every officer shows up
+  // even if they had zero submissions this month.
+  const teamPerformance = byCaseOfficer
+    .map((officer) => {
+      const submissions = (submittedThisMonth ?? []).filter(
+        (m) => (m.responsible_staff ?? 'Unassigned') === officer.label
+      )
+      return {
+        staff: officer.label,
+        mattersSubmitted: submissions.length,
+        applicantsSubmitted: submissions.reduce((sum, m) => sum + (m.applicant_count ?? 0), 0),
+      }
+    })
+    .sort((a, b) => b.applicantsSubmitted - a.applicantsSubmitted)
+
+  const submissionDateCoverage =
+    matters.length === 0
+      ? 0
+      : Math.round((matters.filter((m) => m.submission_date).length / matters.length) * 100)
+
+  const onHoldCount = matters.filter((m) => m.matter_stage === 'ON HOLD').length
+  const reconCount = matters.filter((m) => m.matter_stage === 'RECONSIDERATION').length
+  const agingCount = matters.filter((m) => {
+    if (m.matter_stage && ATTENTION_STAGES.includes(m.matter_stage)) return false
+    const d = daysOpen(m.open_date)
+    return d !== null && d >= 90
+  }).length
+  const needsAttentionCount = onHoldCount + reconCount + agingCount
+  const submittedWaitingCount = matters.filter(
+    (m) => m.matter_stage && SUBMITTED_WAITING_STAGES.includes(m.matter_stage)
+  ).length
+
+  const kpis = [
+    { label: 'Active matters', value: matters.length, foot: `${matters.length + (closedCount ?? 0)} total in Clio` },
+    {
+      label: 'Needs attention',
+      value: needsAttentionCount,
+      foot: `${onHoldCount} on hold · ${reconCount} reconsideration · ${agingCount} aging`,
+      critical: needsAttentionCount > 0,
+    },
+    {
+      label: 'Submitted / awaiting decision',
+      value: submittedWaitingCount,
+      foot: 'With IRCC or in post-submission follow-up',
+    },
+    { label: 'Closed', value: closedCount ?? 0, foot: 'All-time, in Clio' },
+  ]
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="dash">
+      <div className="top">
+        <div>
+          <h1>Case Load Dashboard</h1>
+          <div className="sub">InfoPlace Canada &middot; management view</div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span className="badge">
+            <span className="dot" />
+            Live &middot; synced from Clio Manage
+          </span>
+          <SyncButton />
         </div>
-      </main>
-    </div>
-  );
+      </div>
+
+      <KpiRow kpis={kpis} />
+
+      <section className="row2">
+        <div className="panel">
+          <h2>Pipeline</h2>
+          <div className="desc">Active matters by stage, in order</div>
+          <BarList items={pipeline} />
+        </div>
+        <div className="panel">
+          <h2>Needs attention</h2>
+          <div className="desc">
+            On hold, reconsideration, and matters aging in an active stage
+          </div>
+          <AttentionPanel matters={matters} />
+        </div>
+      </section>
+
+      <section className="rowEq">
+        <div className="panel">
+          <h2>Case load by lead consultant</h2>
+          <div className="desc">Active matters where they&rsquo;re the responsible attorney</div>
+          <BarList items={byLeadConsultant} />
+        </div>
+        <div className="panel">
+          <h2>Case load by case officer</h2>
+          <div className="desc">Active matters where they&rsquo;re the responsible staff</div>
+          <BarList items={byCaseOfficer} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
+          <h2>Active matters by case type</h2>
+          <div className="desc">Practice area, across all active matters</div>
+          <BarList items={byCaseType} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
+          <h2>Monthly performance by team member</h2>
+          <div className="desc">Applications submitted in {monthLabel}, by case officer</div>
+          <div style={{ marginBottom: 14 }}>
+            <span className="chip warning">
+              Based on Clio&rsquo;s Submission Date field, filled in on only{' '}
+              {submissionDateCoverage}% of active matters &mdash; treat these as a lower
+              bound, not a full count
+            </span>
+          </div>
+          <TeamPerformanceTable rows={teamPerformance} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
+          <h2>All matters</h2>
+          <div className="desc">Search, filter, and sort every active matter</div>
+          <MattersTable matters={matters} />
+        </div>
+      </section>
+    </main>
+  )
 }
