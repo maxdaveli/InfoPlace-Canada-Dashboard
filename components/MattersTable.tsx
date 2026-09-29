@@ -1,12 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 
 type Matter = {
   id: number
   display_number: string | null
   client_name: string | null
   practice_area: string | null
+  status: string | null
   matter_stage: string | null
   responsible_attorney: string | null
   responsible_staff: string | null
@@ -17,32 +18,64 @@ type Matter = {
 type SortKey =
   | 'client_name'
   | 'practice_area'
+  | 'status'
   | 'matter_stage'
   | 'responsible_attorney'
   | 'responsible_staff'
   | 'days_open'
   | 'applicant_count'
 
+const ALL = '__all__'
+const PAGE_SIZE = 10
+
 function daysOpen(openDate: string | null): number | null {
   if (!openDate) return null
-  
   return Math.floor((Date.now() - new Date(openDate).getTime()) / (1000 * 60 * 60 * 24))
 }
 
-const COLUMNS: { key: SortKey; label: string }[] = [
+function uniqueSorted(values: (string | null)[]): string[] {
+  return Array.from(new Set(values.filter((v): v is string => Boolean(v)))).sort((a, b) =>
+    a.localeCompare(b)
+  )
+}
+
+const COLUMNS: { key: SortKey; label: string; numeric?: boolean }[] = [
   { key: 'client_name', label: 'Client' },
   { key: 'practice_area', label: 'Case Type' },
+  { key: 'status', label: 'Status' },
   { key: 'matter_stage', label: 'Stage' },
-  { key: 'responsible_attorney', label: 'Lead' },
-  { key: 'responsible_staff', label: 'Case Officer' },
-  { key: 'days_open', label: 'Days Open' },
-  { key: 'applicant_count', label: 'Apps' },
+  { key: 'responsible_attorney', label: 'Responsible Attorney' },
+  { key: 'responsible_staff', label: 'Responsible Staff' },
+  { key: 'days_open', label: 'Days Open', numeric: true },
+  { key: 'applicant_count', label: 'Apps', numeric: true },
 ]
 
 export function MattersTable({ matters }: { matters: Matter[] }) {
   const [search, setSearch] = useState('')
+  const [status, setStatus] = useState(ALL)
+  const [stage, setStage] = useState(ALL)
+  const [attorney, setAttorney] = useState(ALL)
+  const [staff, setStaff] = useState(ALL)
   const [sortKey, setSortKey] = useState<SortKey>('days_open')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [page, setPage] = useState(1)
+  const topRef = useRef<HTMLDivElement>(null)
+
+  function goToPage(p: number) {
+    setPage(p)
+    topRef.current?.scrollIntoView({ block: 'start' })
+  }
+
+  const statusOptions = useMemo(() => uniqueSorted(matters.map((m) => m.status)), [matters])
+  const stageOptions = useMemo(() => uniqueSorted(matters.map((m) => m.matter_stage)), [matters])
+  const attorneyOptions = useMemo(
+    () => uniqueSorted(matters.map((m) => m.responsible_attorney)),
+    [matters]
+  )
+  const staffOptions = useMemo(
+    () => uniqueSorted(matters.map((m) => m.responsible_staff)),
+    [matters]
+  )
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -55,6 +88,10 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
           .some((v) => v!.toLowerCase().includes(q))
       )
     }
+    if (status !== ALL) result = result.filter((m) => m.status === status)
+    if (stage !== ALL) result = result.filter((m) => m.matter_stage === stage)
+    if (attorney !== ALL) result = result.filter((m) => m.responsible_attorney === attorney)
+    if (staff !== ALL) result = result.filter((m) => m.responsible_staff === staff)
 
     result.sort((a, b) => {
       const av = a[sortKey]
@@ -66,7 +103,11 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
     })
 
     return result
-  }, [matters, search, sortKey, sortDir])
+  }, [matters, search, status, stage, attorney, staff, sortKey, sortDir])
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pageRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -75,27 +116,79 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
       setSortKey(key)
       setSortDir('asc')
     }
+    setPage(1)
+  }
+
+  function updateFilter(setter: (v: string) => void) {
+    return (e: React.ChangeEvent<HTMLSelectElement>) => {
+      setter(e.target.value)
+      setPage(1)
+    }
   }
 
   return (
     <div>
-      <input
-        type="text"
-        placeholder="Search by client, case type, stage..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="mb-3 w-full max-w-sm rounded-md border border-gray-300 px-3 py-2 text-sm"
-      />
-      <div className="overflow-x-auto bg-white rounded-lg border border-gray-200">
-        <table className="min-w-full text-sm">
+      <div ref={topRef} />
+      <div className="filters">
+        <input
+          type="text"
+          placeholder="Search by client, case type, stage..."
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value)
+            setPage(1)
+          }}
+        />
+        <select value={status} onChange={updateFilter(setStatus)}>
+          <option value={ALL}>All statuses</option>
+          {statusOptions.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select value={stage} onChange={updateFilter(setStage)}>
+          <option value={ALL}>All stages</option>
+          {stageOptions.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+        <select value={attorney} onChange={updateFilter(setAttorney)}>
+          <option value={ALL}>All responsible attorneys</option>
+          {attorneyOptions.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+        <select value={staff} onChange={updateFilter(setStaff)}>
+          <option value={ALL}>All responsible staff</option>
+          {staffOptions.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="table-wrap">
+        <table className="matters-table">
+          <colgroup>
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '16%' }} />
+            <col style={{ width: '8%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '9%' }} />
+          </colgroup>
           <thead>
-            <tr className="border-b border-gray-200 text-left text-gray-500">
+            <tr>
               {COLUMNS.map((col) => (
-                <th
-                  key={col.key}
-                  onClick={() => toggleSort(col.key)}
-                  className="px-3 py-2 font-medium cursor-pointer select-none whitespace-nowrap"
-                >
+                <th key={col.key} onClick={() => toggleSort(col.key)}>
                   {col.label}
                   {sortKey === col.key && (sortDir === 'asc' ? ' ▲' : ' ▼')}
                 </th>
@@ -103,23 +196,89 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((m) => (
-              <tr key={m.id} className="border-b border-gray-100 last:border-0">
-                <td className="px-3 py-2 text-gray-900">{m.client_name ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.practice_area ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.matter_stage ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.responsible_attorney ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.responsible_staff ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.days_open ?? '—'}</td>
-                <td className="px-3 py-2 text-gray-700">{m.applicant_count ?? '—'}</td>
+            {pageRows.map((m) => (
+              <tr key={m.id}>
+                <td className="client">{m.client_name ?? '—'}</td>
+                <td>{m.practice_area ?? '—'}</td>
+                <td>{m.status ?? '—'}</td>
+                <td>
+                  {m.matter_stage ? (
+                    <span className="stage-pill">{m.matter_stage}</span>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td>{m.responsible_attorney ?? '—'}</td>
+                <td>{m.responsible_staff ?? '—'}</td>
+                <td className="num">{m.days_open ?? '—'}</td>
+                <td className="num">{m.applicant_count ?? '—'}</td>
               </tr>
             ))}
+            {pageRows.length === 0 && (
+              <tr>
+                <td colSpan={COLUMNS.length} style={{ textAlign: 'center', padding: '20px 12px' }}>
+                  No matters match these filters.
+                </td>
+              </tr>
+            )}
+            {pageRows.length > 0 &&
+              Array.from({ length: PAGE_SIZE - pageRows.length }).map((_, i) => (
+                <tr key={`filler-${i}`} aria-hidden>
+                  <td colSpan={COLUMNS.length}>&nbsp;</td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-gray-400">
-        {rows.length} of {matters.length} matters
-      </p>
+
+      <div
+        className="count-note"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+      >
+        <span>
+          {rows.length === 0
+            ? '0 of'
+            : `${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, rows.length)} of`}{' '}
+          {rows.length} matters
+        </span>
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              onClick={() => goToPage(Math.max(1, safePage - 1))}
+              disabled={safePage <= 1}
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 6,
+                padding: '4px 10px',
+                background: 'var(--surface-raised)',
+                color: 'var(--ink)',
+                opacity: safePage <= 1 ? 0.4 : 1,
+                cursor: safePage <= 1 ? 'default' : 'pointer',
+              }}
+            >
+              Previous
+            </button>
+            <span>
+              Page {safePage} of {totalPages}
+            </span>
+            <button
+              onClick={() => goToPage(Math.min(totalPages, safePage + 1))}
+              disabled={safePage >= totalPages}
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 6,
+                padding: '4px 10px',
+                background: 'var(--surface-raised)',
+                color: 'var(--ink)',
+                opacity: safePage >= totalPages ? 0.4 : 1,
+                cursor: safePage >= totalPages ? 'default' : 'pointer',
+              }}
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

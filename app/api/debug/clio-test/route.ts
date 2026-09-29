@@ -1,32 +1,47 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { SUBMITTED_WAITING_STAGES, SUBMISSION_SLA_DAYS } from '@/lib/dashboard/stages'
 
 export async function GET() {
   const supabase = createAdminClient()
-  const { data: tokenRow } = await supabase
-    .from('clio_tokens')
-    .select('access_token')
-    .eq('id', 1)
-    .single()
 
-  if (!tokenRow) {
-    return NextResponse.json({ error: 'No stored token' }, { status: 400 })
+  const { data: matters } = await supabase
+    .from('matters')
+    .select('client_name, matter_stage, practice_area, responsible_attorney, submission_date')
+    .neq('status', 'Closed')
+
+  const waiting = (matters ?? []).filter(
+    (m) => m.matter_stage && SUBMITTED_WAITING_STAGES.includes(m.matter_stage)
+  )
+
+  function daysSince(date: string) {
+    return Math.floor((Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24))
   }
 
-  // Testing whether Clio's API exposes anything like the UI's Timeline
-  // (e.g. "Asha Ali assigned matter stage 'SUBMITTED'" with a timestamp).
-  const candidates = [
-    'https://app.clio.com/api/v4/activities.json?limit=3',
-    'https://app.clio.com/api/v4/matter_stages.json?limit=3',
-  ]
+  const noSla = waiting.filter(
+    (m) => !m.practice_area || SUBMISSION_SLA_DAYS[m.practice_area] === undefined
+  )
+  const withinSla = waiting.filter((m) => {
+    if (!m.practice_area || SUBMISSION_SLA_DAYS[m.practice_area] === undefined) return false
+    if (!m.submission_date) return false
+    return daysSince(m.submission_date) <= SUBMISSION_SLA_DAYS[m.practice_area]
+  })
 
-  const results: Record<string, unknown> = {}
-  for (const url of candidates) {
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${tokenRow.access_token}` },
-    })
-    results[url] = { status: res.status, body: await res.json() }
-  }
-
-  return NextResponse.json(results)
+  return NextResponse.json({
+    noSla: noSla.map((m) => ({
+      client: m.client_name,
+      practice_area: m.practice_area,
+      stage: m.matter_stage,
+      attorney: m.responsible_attorney,
+    })),
+    withinSla: withinSla.map((m) => ({
+      client: m.client_name,
+      practice_area: m.practice_area,
+      stage: m.matter_stage,
+      attorney: m.responsible_attorney,
+      daysSinceSubmission: daysSince(m.submission_date!),
+      slaLimit: SUBMISSION_SLA_DAYS[m.practice_area!],
+      daysRemaining: SUBMISSION_SLA_DAYS[m.practice_area!] - daysSince(m.submission_date!),
+    })),
+  })
 }

@@ -2,14 +2,23 @@ import { createReadClient } from '@/lib/supabase/server'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
 import { BarList } from '@/components/BarList'
-import { AttentionPanel } from '@/components/AttentionPanel'
+import {
+  AttentionPanel,
+  FlaggedMattersPanel,
+  OverdueSubmissionsPanel,
+} from '@/components/AttentionPanel'
 import { KpiRow } from '@/components/KpiRow'
 import { TeamPerformanceTable } from '@/components/TeamPerformanceTable'
+import { StaffCaseloadBoard } from '@/components/StaffCaseloadBoard'
+import { StackedBarList } from '@/components/StackedBarList'
 import {
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
+  PRE_SUBMISSION_STAGES,
+  STAGE_COLORS,
   SUBMITTED_WAITING_STAGES,
   ordinalColor,
+  stageSegments,
 } from '@/lib/dashboard/stages'
 
 type Matter = {
@@ -59,14 +68,13 @@ export default async function DashboardPage() {
   const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10)
   const monthLabel = now.toLocaleString('en-US', { month: 'long', year: 'numeric' })
 
-  const [{ data, error }, { count: closedCount }, { data: submittedThisMonth }] = await Promise.all([
+  const [{ data, error }, { data: submittedThisMonth }] = await Promise.all([
     supabase.from('matters').select('*').neq('status', 'Closed').order('open_date', { ascending: false }),
-    supabase.from('matters').select('*', { count: 'exact', head: true }).eq('status', 'Closed'),
     // Not scoped to active matters — a matter submitted and closed within
     // the same month should still count toward that month's submissions.
     supabase
       .from('matters')
-      .select('responsible_staff, applicant_count')
+      .select('responsible_attorney, applicant_count')
       .gte('submission_date', monthStart)
       .lt('submission_date', monthEnd),
   ])
@@ -96,15 +104,26 @@ export default async function DashboardPage() {
   const byCaseOfficer = groupCount(matters, (m) => m.responsible_staff)
   const byCaseType = groupCount(matters, (m) => m.practice_area)
 
-  // Roster comes from current active case load, so every officer shows up
+  const leadStageBreakdown = byLeadConsultant.map((lead) => {
+    const theirs = matters.filter((m) => (m.responsible_attorney ?? 'Unassigned') === lead.label)
+    return { label: lead.label, total: theirs.length, segments: stageSegments(theirs) }
+  })
+  const staffStageBreakdown = byCaseOfficer.map((officer) => {
+    const theirs = matters.filter((m) => (m.responsible_staff ?? 'Unassigned') === officer.label)
+    return { label: officer.label, total: theirs.length, segments: stageSegments(theirs) }
+  })
+  const stagesInUse = new Set(matters.map((m) => m.matter_stage).filter(Boolean))
+  const stageLegend = STAGE_COLORS.filter((s) => stagesInUse.has(s.stage))
+
+  // Roster comes from current active case load, so every lead shows up
   // even if they had zero submissions this month.
-  const teamPerformance = byCaseOfficer
-    .map((officer) => {
+  const teamPerformance = byLeadConsultant
+    .map((lead) => {
       const submissions = (submittedThisMonth ?? []).filter(
-        (m) => (m.responsible_staff ?? 'Unassigned') === officer.label
+        (m) => (m.responsible_attorney ?? 'Unassigned') === lead.label
       )
       return {
-        staff: officer.label,
+        staff: lead.label,
         mattersSubmitted: submissions.length,
         applicantsSubmitted: submissions.reduce((sum, m) => sum + (m.applicant_count ?? 0), 0),
       }
@@ -118,22 +137,22 @@ export default async function DashboardPage() {
 
   const onHoldCount = matters.filter((m) => m.matter_stage === 'ON HOLD').length
   const reconCount = matters.filter((m) => m.matter_stage === 'RECONSIDERATION').length
-  const agingCount = matters.filter((m) => {
-    if (m.matter_stage && ATTENTION_STAGES.includes(m.matter_stage)) return false
+  const notYetSubmittedCount = matters.filter((m) => {
+    if (!m.matter_stage || !PRE_SUBMISSION_STAGES.includes(m.matter_stage)) return false
     const d = daysOpen(m.open_date)
-    return d !== null && d >= 90
+    return d !== null && d >= 30
   }).length
-  const needsAttentionCount = onHoldCount + reconCount + agingCount
+  const needsAttentionCount = onHoldCount + reconCount + notYetSubmittedCount
   const submittedWaitingCount = matters.filter(
     (m) => m.matter_stage && SUBMITTED_WAITING_STAGES.includes(m.matter_stage)
   ).length
 
   const kpis = [
-    { label: 'Active matters', value: matters.length, foot: `${matters.length + (closedCount ?? 0)} total in Clio` },
+    { label: 'Active matters', value: matters.length, foot: 'Open or pending, in Clio' },
     {
       label: 'Needs attention',
       value: needsAttentionCount,
-      foot: `${onHoldCount} on hold · ${reconCount} reconsideration · ${agingCount} aging`,
+      foot: `${onHoldCount} on hold · ${reconCount} reconsideration · ${notYetSubmittedCount} not yet submitted`,
       critical: needsAttentionCount > 0,
     },
     {
@@ -141,7 +160,6 @@ export default async function DashboardPage() {
       value: submittedWaitingCount,
       foot: 'With IRCC or in post-submission follow-up',
     },
-    { label: 'Closed', value: closedCount ?? 0, foot: 'All-time, in Clio' },
   ]
 
   return (
@@ -162,31 +180,51 @@ export default async function DashboardPage() {
 
       <KpiRow kpis={kpis} />
 
-      <section className="row2">
+      <section>
         <div className="panel">
           <h2>Pipeline</h2>
           <div className="desc">Active matters by stage, in order</div>
           <BarList items={pipeline} />
         </div>
+      </section>
+
+      <section>
         <div className="panel">
-          <h2>Needs attention</h2>
-          <div className="desc">
-            On hold, reconsideration, and matters aging in an active stage
-          </div>
+          <h2>Needs attention &mdash; Not Yet Submitted</h2>
+          <div className="desc">Matters still in prep that haven&rsquo;t been submitted after 30+ days</div>
           <AttentionPanel matters={matters} />
         </div>
       </section>
 
-      <section className="rowEq">
+      <section>
         <div className="panel">
-          <h2>Case load by lead consultant</h2>
-          <div className="desc">Active matters where they&rsquo;re the responsible attorney</div>
-          <BarList items={byLeadConsultant} />
+          <h2>Submitted — Past Expected Decision Time</h2>
+          <div className="desc">Awaiting IRCC longer than the expected processing time for the case type</div>
+          <OverdueSubmissionsPanel matters={matters} />
         </div>
+      </section>
+
+      <section>
         <div className="panel">
-          <h2>Case load by case officer</h2>
-          <div className="desc">Active matters where they&rsquo;re the responsible staff</div>
-          <BarList items={byCaseOfficer} />
+          <h2>Flagged Matters</h2>
+          <div className="desc">On hold or in reconsideration, regardless of submission status</div>
+          <FlaggedMattersPanel matters={matters} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
+          <h2>Case load by responsible attorney</h2>
+          <div className="desc">Active matters, grouped by Clio&rsquo;s Responsible Attorney field, broken down by stage</div>
+          <StackedBarList items={leadStageBreakdown} legend={stageLegend} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
+          <h2>Case load by responsible staff</h2>
+          <div className="desc">Active matters, grouped by Clio&rsquo;s Responsible Staff field, broken down by stage</div>
+          <StackedBarList items={staffStageBreakdown} legend={stageLegend} />
         </div>
       </section>
 
@@ -200,14 +238,17 @@ export default async function DashboardPage() {
 
       <section>
         <div className="panel">
+          <h2>Caseload by staff member</h2>
+          <div className="desc">Current active matters per person, by stage &mdash; click a name to expand</div>
+          <StaffCaseloadBoard matters={matters} staff={byLeadConsultant.map((o) => o.label)} />
+        </div>
+      </section>
+
+      <section>
+        <div className="panel">
           <h2>Monthly performance by team member</h2>
-          <div className="desc">Applications submitted in {monthLabel}, by case officer</div>
+          <div className="desc">Applications submitted in {monthLabel}, by responsible attorney</div>
           <div style={{ marginBottom: 14 }}>
-            <span className="chip warning">
-              Based on Clio&rsquo;s Submission Date field, filled in on only{' '}
-              {submissionDateCoverage}% of active matters &mdash; treat these as a lower
-              bound, not a full count
-            </span>
           </div>
           <TeamPerformanceTable rows={teamPerformance} />
         </div>

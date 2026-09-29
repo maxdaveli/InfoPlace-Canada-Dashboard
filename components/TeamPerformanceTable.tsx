@@ -10,7 +10,7 @@ export function TeamPerformanceTable({ rows }: { rows: Row[] }) {
       <table>
         <thead>
           <tr>
-            <th>Case Officer</th>
+            <th>Responsible Attorney</th>
             <th>Matters Submitted</th>
             <th>Applications Submitted</th>
           </tr>

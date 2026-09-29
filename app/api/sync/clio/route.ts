@@ -94,8 +94,29 @@ export async function GET() {
   const supabase = createAdminClient()
   const applicantCountOptions = await getApplicantCountOptionMap(accessToken)
 
-  let url: string | null = `https://app.clio.com/api/v4/matters.json?limit=200&fields=${FIELDS}`
+  // Snapshot of each matter's stage as of the LAST sync, so we can detect
+  // real transitions this run — this is what makes matter_stage_history
+  // possible without Clio ever giving us that history directly.
+  const previousStages = new Map<number, string | null>()
+  {
+    let page = 0
+    const pageSize = 1000
+    while (true) {
+      const { data, error } = await supabase
+        .from('matters')
+        .select('id, matter_stage')
+        .range(page * pageSize, page * pageSize + pageSize - 1)
+      if (error) throw new Error(`Failed to load previous stages: ${error.message}`)
+      if (!data || data.length === 0) break
+      for (const row of data) previousStages.set(row.id, row.matter_stage)
+      if (data.length < pageSize) break
+      page++
+    }
+  }
+
+  let url: string | null = `https://app.clio.com/api/v4/matters.json?limit=200&status=open,pending&fields=${FIELDS}`
   let totalSynced = 0
+  let transitionsLogged = 0
 
   while (url) {
     const res = await withRetry(() =>
@@ -112,6 +133,7 @@ export async function GET() {
 
     const json = await res.json()
     const matters: ClioMatter[] = json.data
+    const stageChanges: { matter_id: number; from_stage: string | null; to_stage: string }[] = []
 
     const rows = matters.map((m) => {
       const applicantField = m.custom_field_values?.find(
@@ -130,6 +152,21 @@ export async function GET() {
       const submissionDate =
         typeof submissionField?.value === 'string' ? submissionField.value : null
 
+      // Normalized: Clio has the same logical stage stored with inconsistent
+      // casing/whitespace across matters (e.g. "Onboarding" vs "ONBOARDING"),
+      // which otherwise splits one stage into multiple entries everywhere
+      // we group or filter by it.
+      const newStage = m.matter_stage?.name?.trim().toUpperCase() ?? null
+      const oldStage = previousStages.has(m.id) ? previousStages.get(m.id)! : undefined
+
+      // Only log a transition when we've seen this matter before AND its
+      // stage genuinely changed — a matter appearing for the first time
+      // isn't a "transition," it's just the start of our own tracking.
+      if (oldStage !== undefined && oldStage !== newStage && newStage) {
+        stageChanges.push({ matter_id: m.id, from_stage: oldStage, to_stage: newStage })
+      }
+      previousStages.set(m.id, newStage)
+
       return {
         id: m.id,
         display_number: m.display_number,
@@ -140,11 +177,7 @@ export async function GET() {
         originating_attorney: m.originating_attorney?.name ?? null,
         practice_area: m.practice_area?.name ?? null,
         status: m.status,
-        // Normalized: Clio has the same logical stage stored with inconsistent
-        // casing/whitespace across matters (e.g. "Onboarding" vs "ONBOARDING"),
-        // which otherwise splits one stage into multiple entries everywhere
-        // we group or filter by it.
-        matter_stage: m.matter_stage?.name?.trim().toUpperCase() ?? null,
+        matter_stage: newStage,
         open_date: m.open_date,
         pending_date: m.pending_date,
         close_date: m.close_date,
@@ -161,20 +194,29 @@ export async function GET() {
         const { error } = await supabase.from('matters').upsert(rows)
         if (error) throw new Error(error.message)
       })
+
+      if (stageChanges.length > 0) {
+        await withRetry(async () => {
+          const { error } = await supabase.from('matter_stage_history').insert(stageChanges)
+          if (error) throw new Error(error.message)
+        })
+      }
     } catch (err) {
       return NextResponse.json(
         {
           error: 'Failed to write to Supabase',
           details: err instanceof Error ? err.message : String(err),
           totalSynced,
+          transitionsLogged,
         },
         { status: 500 }
       )
     }
 
     totalSynced += rows.length
+    transitionsLogged += stageChanges.length
     url = json.meta?.paging?.next ?? null
   }
 
-  return NextResponse.json({ success: true, totalSynced })
+  return NextResponse.json({ success: true, totalSynced, transitionsLogged })
 }
