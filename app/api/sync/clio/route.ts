@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getValidClioAccessToken } from '@/lib/clio/token'
+import { withRetry } from '@/lib/clio/retry'
 
 const FIELDS = [
   'id',
@@ -23,25 +24,6 @@ const FIELDS = [
 
 const APPLICANT_COUNT_FIELD = '# Of Applicants'
 const SUBMISSION_DATE_FIELD = 'Submission Date'
-
-// Retries a flaky network call with a short backoff. Both Clio's API and
-// Supabase's client can fail with a generic "fetch failed" on a transient
-// network blip — this absorbs that instead of losing an otherwise-successful
-// sync run partway through.
-async function withRetry<T>(fn: () => Promise<T>, retries = 3): Promise<T> {
-  let lastErr: unknown
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      return await fn()
-    } catch (err) {
-      lastErr = err
-      if (attempt < retries) {
-        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
-      }
-    }
-  }
-  throw lastErr
-}
 
 // "# Of Applicants" is a Clio picklist field — its stored value is the
 // picklist OPTION's internal id, not the number itself. Resolve that
@@ -96,19 +78,27 @@ export async function GET() {
 
   // Snapshot of each matter's stage as of the LAST sync, so we can detect
   // real transitions this run — this is what makes matter_stage_history
-  // possible without Clio ever giving us that history directly.
+  // possible without Clio ever giving us that history directly. Also tracks
+  // which matters were previously Open/Pending, so we can tell afterward
+  // which ones disappeared from this run because they were closed in Clio
+  // (the sync only fetches status=open,pending, so a newly-closed matter
+  // just silently stops appearing rather than coming back with status=Closed).
   const previousStages = new Map<number, string | null>()
+  const previouslyActiveIds = new Set<number>()
   {
     let page = 0
     const pageSize = 1000
     while (true) {
       const { data, error } = await supabase
         .from('matters')
-        .select('id, matter_stage')
+        .select('id, matter_stage, status')
         .range(page * pageSize, page * pageSize + pageSize - 1)
       if (error) throw new Error(`Failed to load previous stages: ${error.message}`)
       if (!data || data.length === 0) break
-      for (const row of data) previousStages.set(row.id, row.matter_stage)
+      for (const row of data) {
+        previousStages.set(row.id, row.matter_stage)
+        if (row.status !== 'Closed') previouslyActiveIds.add(row.id)
+      }
       if (data.length < pageSize) break
       page++
     }
@@ -117,6 +107,7 @@ export async function GET() {
   let url: string | null = `https://app.clio.com/api/v4/matters.json?limit=200&status=open,pending&fields=${FIELDS}`
   let totalSynced = 0
   let transitionsLogged = 0
+  const syncedIds = new Set<number>()
 
   while (url) {
     const res = await withRetry(() =>
@@ -166,6 +157,7 @@ export async function GET() {
         stageChanges.push({ matter_id: m.id, from_stage: oldStage, to_stage: newStage })
       }
       previousStages.set(m.id, newStage)
+      syncedIds.add(m.id)
 
       return {
         id: m.id,
@@ -218,5 +210,28 @@ export async function GET() {
     url = json.meta?.paging?.next ?? null
   }
 
-  return NextResponse.json({ success: true, totalSynced, transitionsLogged })
+  // Anything that was Open/Pending last sync but didn't come back in this
+  // run's status=open,pending fetch was closed in Clio since then. Mark it
+  // Closed rather than delete it — every active view already filters
+  // status=Closed out, but Monthly Performance intentionally still counts
+  // a matter's submission after it closes, which needs the row to still
+  // exist. Deleting would also erase its matter_stage_history permanently,
+  // and Clio has no API for us to ever recover that timing data again.
+  const closedIds = [...previouslyActiveIds].filter((id) => !syncedIds.has(id))
+  if (closedIds.length > 0) {
+    await withRetry(async () => {
+      const { error } = await supabase
+        .from('matters')
+        .update({ status: 'Closed', synced_at: new Date().toISOString() })
+        .in('id', closedIds)
+      if (error) throw new Error(error.message)
+    })
+  }
+
+  return NextResponse.json({
+    success: true,
+    totalSynced,
+    transitionsLogged,
+    newlyClosed: closedIds.length,
+  })
 }

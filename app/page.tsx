@@ -1,6 +1,7 @@
 import { createReadClient } from '@/lib/supabase/server'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
+import { LimitationsSyncButton } from '@/components/LimitationsSyncButton'
 import { BarList } from '@/components/BarList'
 import {
   AttentionPanel,
@@ -39,6 +40,7 @@ type Matter = {
   billable: boolean | null
   applicant_count: number | null
   submission_date: string | null
+  limitations_date: string | null
 }
 
 function daysOpen(openDate: string | null): number | null {
@@ -192,6 +194,9 @@ export default async function DashboardPage() {
         <div className="panel">
           <h2>Needs attention &mdash; Not Yet Submitted</h2>
           <div className="desc">Matters still in prep that haven&rsquo;t been submitted after 30+ days</div>
+          <div style={{ marginBottom: 16 }}>
+            <LimitationsSyncButton />
+          </div>
           <AttentionPanel matters={matters} />
         </div>
       </section>

@@ -15,11 +15,36 @@ type Matter = {
   responsible_attorney: string | null
   open_date: string | null
   submission_date: string | null
+  limitations_date: string | null
 }
 
-type Tier = '30' | '60' | '90'
+function formatDate(date: string): string {
+  return new Date(date).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function daysUntil(date: string): number {
+  return Math.ceil((new Date(date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+}
+
+// 1-7 days out: red, 7-21: yellow, 21-30: green — past that (or already
+// past the date) there's either plenty of runway or it's stale data, so no
+// color is applied and it's left as plain text.
+function limitationsChipClass(days: number): 'critical' | 'warning' | 'good' | null {
+  if (days <= 7) return 'critical'
+  if (days <= 21) return 'warning'
+  if (days <= 30) return 'good'
+  return null
+}
+
+type Tier = '0' | '30' | '60' | '90'
 
 const TIER_RANGES: Record<Tier, { min: number; max: number | null }> = {
+  '0': { min: 0, max: 29 },
   '30': { min: 30, max: 59 },
   '60': { min: 60, max: 89 },
   '90': { min: 90, max: null },
@@ -148,6 +173,9 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
   return (
     <div>
       <div className="segmented" style={{ marginBottom: 12 }}>
+        <button className={tier === '0' ? 'active' : ''} onClick={() => selectTier('0')}>
+          Under 30 days
+        </button>
         <button className={tier === '30' ? 'active' : ''} onClick={() => selectTier('30')}>
           30+ days
         </button>
@@ -164,11 +192,22 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
             <div>
               <div className="who">{m.client_name ?? '—'}</div>
               <div className="meta">
-                {m.matter_stage} &middot; {m.responsible_attorney ?? '—'}
+                {m.practice_area ?? '—'} &middot; {m.matter_stage} &middot;{' '}
+                {m.responsible_attorney ?? '—'}
               </div>
             </div>
-            <div className="right">
+            <div className="right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
               <span className={`chip ${agingChipClass(m.days)}`}>{m.days}d</span>
+              {m.limitations_date &&
+                (() => {
+                  const days = daysUntil(m.limitations_date)
+                  const cls = limitationsChipClass(days)
+                  return (
+                    <span className={`chip${cls ? ` ${cls}` : ''}`} style={cls ? undefined : { background: 'var(--neutral-bg)', color: 'var(--ink-2)' }}>
+                      Limitations: {formatDate(m.limitations_date)}
+                    </span>
+                  )
+                })()}
             </div>
           </div>
         ))
