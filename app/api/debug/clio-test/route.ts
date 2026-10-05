@@ -3,19 +3,9 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 export async function GET() {
   const supabase = createAdminClient()
-
   const { data } = await supabase
     .from('matters')
-    .select('client_name, limitations_date')
-    .not('limitations_date', 'is', null)
-    .order('limitations_date')
-
-  const withDays = (data ?? []).map((m) => ({
-    ...m,
-    daysUntil: Math.ceil(
-      (new Date(m.limitations_date!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-    ),
-  }))
-
-  return NextResponse.json(withDays)
+    .select('display_number, client_name, matter_stage, open_date, submission_date')
+    .in('display_number', ['03424-Emerenini-26', '03224-Emerenini-26'])
+  return NextResponse.json(data)
 }

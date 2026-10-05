@@ -72,6 +72,24 @@ type ClioMatter = {
 }
 
 export async function GET() {
+  try {
+    return await runSync()
+  } catch (err) {
+    // Setup steps (token refresh, picklist lookup, loading previous state)
+    // aren't individually caught below, so without this a failure there
+    // surfaces as a bare 500 with no message.
+    console.error('[sync/clio] Unexpected failure', err)
+    return NextResponse.json(
+      {
+        error: 'Sync failed unexpectedly',
+        details: err instanceof Error ? err.message : String(err),
+      },
+      { status: 500 }
+    )
+  }
+}
+
+async function runSync() {
   const accessToken = await getValidClioAccessToken()
   const supabase = createAdminClient()
   const applicantCountOptions = await getApplicantCountOptionMap(accessToken)
@@ -116,6 +134,7 @@ export async function GET() {
 
     if (!res.ok) {
       const details = await res.text()
+      console.error('[sync/clio] Clio API request failed', res.status, details)
       return NextResponse.json(
         { error: 'Clio API request failed', details, totalSynced },
         { status: 500 }
@@ -194,6 +213,7 @@ export async function GET() {
         })
       }
     } catch (err) {
+      console.error('[sync/clio] Failed to write to Supabase', err)
       return NextResponse.json(
         {
           error: 'Failed to write to Supabase',

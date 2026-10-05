@@ -31,14 +31,18 @@ function daysUntil(date: string): number {
   return Math.ceil((new Date(date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
 }
 
-// 1-7 days out: red, 7-21: yellow, 21-30: green — past that (or already
-// past the date) there's either plenty of runway or it's stale data, so no
-// color is applied and it's left as plain text.
-function limitationsChipClass(days: number): 'critical' | 'warning' | 'good' | null {
+function relativeLabel(days: number): string {
+  if (days < 0) return `${-days}d overdue`
+  if (days === 0) return 'today'
+  return `in ${days}d`
+}
+
+// Up to 7 days out (or already past): red. 8-21 days: yellow. More than
+// 21 days: green.
+function limitationsChipClass(days: number): 'critical' | 'warning' | 'good' {
   if (days <= 7) return 'critical'
   if (days <= 21) return 'warning'
-  if (days <= 30) return 'good'
-  return null
+  return 'good'
 }
 
 type Tier = '0' | '30' | '60' | '90'
@@ -201,10 +205,9 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
               {m.limitations_date &&
                 (() => {
                   const days = daysUntil(m.limitations_date)
-                  const cls = limitationsChipClass(days)
                   return (
-                    <span className={`chip${cls ? ` ${cls}` : ''}`} style={cls ? undefined : { background: 'var(--neutral-bg)', color: 'var(--ink-2)' }}>
-                      Limitations: {formatDate(m.limitations_date)}
+                    <span className={`chip ${limitationsChipClass(days)}`}>
+                      Limitations: {formatDate(m.limitations_date)} &middot; {relativeLabel(days)}
                     </span>
                   )
                 })()}
@@ -365,7 +368,7 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
         />
       </Group>
 
-      <Group title="Within SLA" count={withinSla.length} empty="None currently tracked.">
+      <Group title="Within Expected Time" count={withinSla.length} empty="None currently tracked.">
         <PaginatedRows
           items={withinSla}
           pageSize={OVERDUE_PAGE_SIZE}
@@ -430,7 +433,7 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
                 </div>
               </div>
               <div className="right">
-                <span className="chip hold">No SLA</span>
+                <span className="chip hold">No expected time</span>
               </div>
             </div>
           )}

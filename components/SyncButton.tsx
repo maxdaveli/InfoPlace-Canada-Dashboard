@@ -23,7 +23,9 @@ export function SyncButton() {
         setMessage(`Synced ${result.totalSynced} matters`)
         router.refresh()
       } else {
-        setMessage(`Sync failed: ${'error' in result ? result.error : 'unknown error'}`)
+        const error = 'error' in result ? result.error : 'unknown error'
+        const details = 'details' in result && result.details ? ` — ${result.details.slice(0, 200)}` : ''
+        setMessage(`Sync failed: ${error}${details}`)
       }
     } catch {
       setMessage('Sync failed: could not reach the server')

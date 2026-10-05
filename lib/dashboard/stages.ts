@@ -42,14 +42,15 @@ export const SUBMITTED_WAITING_STAGES = [
 ]
 
 // Expected IRCC processing time by case type, in days (firm-provided
-// estimates: study/work/visitor 2mo, PR 6mo, spousal sponsorship 1yr,
-// citizenship 6mo, LMIA 4mo). A submitted matter whose practice area isn't
+// estimates: study/work/visitor 2mo, PR 6mo, PNP 6mo, spousal sponsorship
+// 1yr, citizenship 6mo, LMIA 4mo). A submitted matter whose practice area isn't
 // listed here has no defined SLA, so it's never flagged as overdue.
 export const SUBMISSION_SLA_DAYS: Record<string, number> = {
   'Study Permit Application': 60,
   'Work Permit Application': 60,
   'Visiting Visa Application': 60,
   'Permanent Residence Application': 180,
+  'Provincial Nomination Application': 180,
   'Sponsorship Application - PR': 365,
   Citizenship: 180,
   'LMIA Application': 120,

@@ -124,6 +124,9 @@ export function StaffCaseloadBoard({ matters, staff }: { matters: Matter[]; staf
     if (!activeRow) return []
     if (month === 'all') return activeRow.matters
     const dateField = dateMode === 'opened' ? 'open_date' : 'submission_date'
+    // Submitted mode goes by Submission Date alone, not stage: staff
+    // sometimes submit and forget to move the stage off Document
+    // Finalization, and the date is the more reliable signal.
     return activeRow.matters.filter((m) => (m[dateField] ?? '').slice(0, 7) === month)
   }, [activeRow, month, dateMode])
 
