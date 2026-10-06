@@ -2,7 +2,6 @@
 // Hold / Reconsideration as side stages), but using the REAL stage names
 // confirmed directly against this firm's Clio account, not the mockup's
 // simplified placeholder list.
-
 export const PIPELINE_STAGE_ORDER = [
   'ONBOARDING',
   'DOCUMENT GATHERING',
@@ -58,6 +57,7 @@ export const SUBMISSION_SLA_DAYS: Record<string, number> = {
 
 // 6-shade ordinal ramp, lightest (earliest stage) to darkest (latest) —
 // same ramp as the mockup.
+//
 export const ORDINAL_RAMP = [
   '#86b6ef',
   '#6da7ec',
