@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requirePermission } from '@/lib/auth/session'
 
 export async function GET(request: NextRequest) {
+  const denied = await requirePermission('manageClio')
+  if (denied) return denied
+
   const code = request.nextUrl.searchParams.get('code')
 
   if (!code) {

@@ -65,6 +65,94 @@ h3 {
   font-size: 0.88rem;
 }
 
+.login-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.login-card {
+  width: min(380px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 28px 26px;
+  display: grid;
+  gap: 14px;
+}
+.login-card h1 {
+  font-size: 1.35rem;
+  margin: 0;
+}
+.login-card .sub {
+  color: var(--ink-2);
+  font-size: 0.86rem;
+  margin-top: -8px;
+}
+.login-card label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.login-card input {
+  background: var(--surface-raised);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.92rem;
+  font-family: inherit;
+  font-weight: 400;
+}
+.login-error {
+  background: var(--critical-bg);
+  color: var(--critical);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+.primary-btn {
+  background: var(--ink);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.user-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.user-chip {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
+
 .tabs {
   display: flex;
   gap: 4px;
@@ -567,7 +655,8 @@ td.num {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
 }
-.drawer-filters select {
+.drawer-filters select,
+.control-select {
   background: var(--surface-raised);
   color: var(--ink);
   border: 1px solid var(--border);

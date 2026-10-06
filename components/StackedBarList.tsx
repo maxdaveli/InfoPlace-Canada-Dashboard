@@ -1,7 +1,9 @@
 type Segment = { stage: string; count: number; color: string }
 type Item = { label: string; total: number; segments: Segment[] }
 
-export function StackedBarList({ items, legend }: { items: Item[]; legend: Segment[] }) {
+type LegendEntry = { stage: string; color: string }
+
+export function StackedBarList({ items, legend }: { items: Item[]; legend: LegendEntry[] }) {
   return (
     <div>
       {items.map((item) => (

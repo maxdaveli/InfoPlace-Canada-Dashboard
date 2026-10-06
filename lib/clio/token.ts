@@ -10,7 +10,13 @@ export async function getValidClioAccessToken(): Promise<string> {
     .eq('id', 1)
     .single()
 
-  if (error || !tokenRow) {
+  // PGRST116 = the query ran fine but there's no row. Any other error means
+  // the lookup itself failed (network, Supabase down), which is not the same
+  // as having no token and shouldn't send anyone off to redo the OAuth flow.
+  if (error && error.code !== 'PGRST116') {
+    throw new Error(`Could not read the stored Clio token from Supabase: ${error.message}`)
+  }
+  if (!tokenRow) {
     throw new Error('No stored Clio token — complete the OAuth flow at /api/auth/clio/login first')
   }
 

@@ -1,4 +1,8 @@
-import { createReadClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import { createSessionClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth/session'
+import { can } from '@/lib/auth/permissions'
+import { UserMenu } from '@/components/UserMenu'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
 import { LimitationsSyncButton } from '@/components/LimitationsSyncButton'
@@ -9,7 +13,7 @@ import {
   OverdueSubmissionsPanel,
 } from '@/components/AttentionPanel'
 import { KpiRow } from '@/components/KpiRow'
-import { TeamPerformanceTable } from '@/components/TeamPerformanceTable'
+import { MonthlyPerformance, type Submission } from '@/components/MonthlyPerformance'
 import { StaffCaseloadBoard } from '@/components/StaffCaseloadBoard'
 import { StackedBarList } from '@/components/StackedBarList'
 import { DashboardTabs } from '@/components/DashboardTabs'
@@ -65,36 +69,80 @@ function groupCount<T>(
     .sort((a, b) => b.count - a.count)
 }
 
-export async function DashboardView({ segment }: { segment: Segment }) {
-  const supabase = createReadClient()
-  const meta = SEGMENT_META[segment]
-
+// Newest first. Keys are built from local date parts (not toISOString) so a
+// timezone offset can't shift a month boundary.
+function lastMonths(count: number): { key: string; label: string }[] {
   const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10)
-  const monthLabel = now.toLocaleString('en-US', { month: 'long', year: 'numeric' })
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    return {
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+      label: d.toLocaleString('en-US', { month: 'short', year: 'numeric' }),
+    }
+  })
+}
 
-  const [{ data, error }, { data: submittedThisMonthAll }] = await Promise.all([
-    supabase.from('matters').select('*').neq('status', 'Closed').order('open_date', { ascending: false }),
-    // Not scoped to active matters — a matter submitted and closed within
-    // the same month should still count toward that month's submissions.
-    supabase
+type SubmissionRow = Omit<Submission, 'submission_date'> & { submission_date: string | null }
+
+// Paged because Supabase returns at most 1000 rows per request.
+async function fetchSubmissions(
+  supabase: Awaited<ReturnType<typeof createSessionClient>>,
+  fromDate: string
+): Promise<{ data: SubmissionRow[]; error: string | null }> {
+  const all: SubmissionRow[] = []
+  const pageSize = 1000
+  for (let page = 0; ; page++) {
+    const { data, error } = await supabase
       .from('matters')
-      .select('responsible_attorney, applicant_count, practice_area')
-      .gte('submission_date', monthStart)
-      .lt('submission_date', monthEnd),
+      .select(
+        'id, display_number, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, submission_date'
+      )
+      .gte('submission_date', fromDate)
+      .order('id')
+      .range(page * pageSize, page * pageSize + pageSize - 1)
+    if (error) return { data: [], error: error.message }
+    all.push(...((data ?? []) as SubmissionRow[]))
+    if ((data ?? []).length < pageSize) break
+  }
+  return { data: all, error: null }
+}
+
+export async function DashboardView({ segment }: { segment: Segment }) {
+  // proxy.ts already turned away anyone not signed in, so reaching here
+  // with no user means the account has no role assigned yet.
+  const user = await getCurrentUser()
+  if (!user) redirect('/login?error=no-access')
+
+  const supabase = await createSessionClient()
+  const meta = SEGMENT_META[segment]
+  const canSync = can(user.role, 'sync')
+  const canExport = can(user.role, 'export')
+
+  const months = lastMonths(12)
+  const rangeStart = `${months[months.length - 1].key}-01`
+
+  const [{ data, error }, submissionsResult] = await Promise.all([
+    supabase.from('matters').select('*').neq('status', 'Closed').order('open_date', { ascending: false }),
+    // Not scoped to active matters — a matter submitted and closed later
+    // should still count toward the month it was submitted.
+    fetchSubmissions(supabase, rangeStart),
   ])
 
   if (error) {
     return <div className="p-8 text-red-600">Failed to load matters: {error.message}</div>
   }
+  if (submissionsResult.error) {
+    return (
+      <div className="p-8 text-red-600">
+        Failed to load submission history: {submissionsResult.error}
+      </div>
+    )
+  }
 
   const matters = ((data ?? []) as Matter[]).filter((m) => inSegment(m.practice_area, segment))
   // Counted by Submission Date alone, not stage — staff sometimes submit
   // and forget to move the stage off Document Finalization.
-  const submittedThisMonth = (submittedThisMonthAll ?? []).filter((m) =>
-    inSegment(m.practice_area, segment)
-  )
+  const submissions = submissionsResult.data.filter((m) => inSegment(m.practice_area, segment))
 
   const pipeline = PIPELINE_STAGE_ORDER.map((stage, i) => ({
     label: stage,
@@ -126,20 +174,14 @@ export async function DashboardView({ segment }: { segment: Segment }) {
   const stagesInUse = new Set(matters.map((m) => m.matter_stage).filter(Boolean))
   const stageLegend = STAGE_COLORS.filter((s) => stagesInUse.has(s.stage))
 
-  // Roster comes from current active case load, so every lead shows up
-  // even if they had zero submissions this month.
-  const teamPerformance = byLeadConsultant
-    .map((lead) => {
-      const submissions = submittedThisMonth.filter(
-        (m) => (m.responsible_attorney ?? 'Unassigned') === lead.label
-      )
-      return {
-        staff: lead.label,
-        mattersSubmitted: submissions.length,
-        applicantsSubmitted: submissions.reduce((sum, m) => sum + (m.applicant_count ?? 0), 0),
-      }
-    })
-    .sort((a, b) => b.applicantsSubmitted - a.applicantsSubmitted)
+  // Only submissions inside the 12 months shown, as plain rows for the
+  // client component to total up and list. The roster is the current active
+  // case load, so every lead shows up even with zero submissions in a month.
+  const monthKeys = new Set(months.map((m) => m.key))
+  const monthlySubmissions: Submission[] = submissions
+    .filter((s) => s.submission_date && monthKeys.has(s.submission_date.slice(0, 7)))
+    .map((s) => ({ ...s, submission_date: s.submission_date as string }))
+  const performanceRoster = byLeadConsultant.map((lead) => lead.label)
 
   const onHoldCount = matters.filter((m) => m.matter_stage === 'ON HOLD').length
   const reconCount = matters.filter((m) => m.matter_stage === 'RECONSIDERATION').length
@@ -180,7 +222,8 @@ export async function DashboardView({ segment }: { segment: Segment }) {
             <span className="dot" />
             Live &middot; synced from Clio Manage
           </span>
-          <SyncButton />
+          {canSync && <SyncButton />}
+          <UserMenu email={user.email} role={user.role} />
         </div>
       </div>
 
@@ -202,9 +245,11 @@ export async function DashboardView({ segment }: { segment: Segment }) {
         <div className="panel">
           <h2>Needs attention &mdash; Not Yet Submitted</h2>
           <div className="desc">Matters still in prep that haven&rsquo;t been submitted after 30+ days</div>
-          <div style={{ marginBottom: 16 }}>
-            <LimitationsSyncButton />
-          </div>
+          {canSync && (
+            <div style={{ marginBottom: 16 }}>
+              <LimitationsSyncButton />
+            </div>
+          )}
           <AttentionPanel matters={matters} />
         </div>
       </section>
@@ -260,10 +305,21 @@ export async function DashboardView({ segment }: { segment: Segment }) {
       <section id="monthly">
         <div className="panel">
           <h2>Monthly performance by team member</h2>
-          <div className="desc">Applications submitted in {monthLabel}, by responsible attorney</div>
-          <div style={{ marginBottom: 14 }}>
+          <div className="desc">
+            Matters and applications submitted in the selected month, by responsible attorney
           </div>
-          <TeamPerformanceTable rows={teamPerformance} />
+          <MonthlyPerformance
+            months={months}
+            roster={performanceRoster}
+            submissions={monthlySubmissions}
+            exportName={`submitted-matters-${segment}`}
+            canExport={canExport}
+          />
+          <div className="count-note">
+            Counted by each matter&rsquo;s Submission Date. History only includes matters
+            currently in the system that have a Submission Date filled in, so older months can be
+            lower than what was really submitted.
+          </div>
         </div>
       </section>
 

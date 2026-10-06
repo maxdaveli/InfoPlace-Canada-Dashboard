@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getValidClioAccessToken } from '@/lib/clio/token'
 import { withRetry } from '@/lib/clio/retry'
+import { requirePermission } from '@/lib/auth/session'
 
 const FIELDS = [
   'id',
@@ -72,6 +73,9 @@ type ClioMatter = {
 }
 
 export async function GET() {
+  const denied = await requirePermission('sync')
+  if (denied) return denied
+
   try {
     return await runSync()
   } catch (err) {
@@ -94,14 +98,11 @@ async function runSync() {
   const supabase = createAdminClient()
   const applicantCountOptions = await getApplicantCountOptionMap(accessToken)
 
-  // Snapshot of each matter's stage as of the LAST sync, so we can detect
-  // real transitions this run — this is what makes matter_stage_history
-  // possible without Clio ever giving us that history directly. Also tracks
-  // which matters were previously Open/Pending, so we can tell afterward
-  // which ones disappeared from this run because they were closed in Clio
-  // (the sync only fetches status=open,pending, so a newly-closed matter
-  // just silently stops appearing rather than coming back with status=Closed).
-  const previousStages = new Map<number, string | null>()
+  // Which matters were Open/Pending as of the last sync, so we can tell
+  // afterward which ones disappeared from this run because they were closed
+  // in Clio (the sync only fetches status=open,pending, so a newly-closed
+  // matter just silently stops appearing rather than coming back with
+  // status=Closed).
   const previouslyActiveIds = new Set<number>()
   {
     let page = 0
@@ -109,12 +110,11 @@ async function runSync() {
     while (true) {
       const { data, error } = await supabase
         .from('matters')
-        .select('id, matter_stage, status')
+        .select('id, status')
         .range(page * pageSize, page * pageSize + pageSize - 1)
-      if (error) throw new Error(`Failed to load previous stages: ${error.message}`)
+      if (error) throw new Error(`Failed to load previous matters: ${error.message}`)
       if (!data || data.length === 0) break
       for (const row of data) {
-        previousStages.set(row.id, row.matter_stage)
         if (row.status !== 'Closed') previouslyActiveIds.add(row.id)
       }
       if (data.length < pageSize) break
@@ -124,7 +124,6 @@ async function runSync() {
 
   let url: string | null = `https://app.clio.com/api/v4/matters.json?limit=200&status=open,pending&fields=${FIELDS}`
   let totalSynced = 0
-  let transitionsLogged = 0
   const syncedIds = new Set<number>()
 
   while (url) {
@@ -143,7 +142,6 @@ async function runSync() {
 
     const json = await res.json()
     const matters: ClioMatter[] = json.data
-    const stageChanges: { matter_id: number; from_stage: string | null; to_stage: string }[] = []
 
     const rows = matters.map((m) => {
       const applicantField = m.custom_field_values?.find(
@@ -167,15 +165,6 @@ async function runSync() {
       // which otherwise splits one stage into multiple entries everywhere
       // we group or filter by it.
       const newStage = m.matter_stage?.name?.trim().toUpperCase() ?? null
-      const oldStage = previousStages.has(m.id) ? previousStages.get(m.id)! : undefined
-
-      // Only log a transition when we've seen this matter before AND its
-      // stage genuinely changed — a matter appearing for the first time
-      // isn't a "transition," it's just the start of our own tracking.
-      if (oldStage !== undefined && oldStage !== newStage && newStage) {
-        stageChanges.push({ matter_id: m.id, from_stage: oldStage, to_stage: newStage })
-      }
-      previousStages.set(m.id, newStage)
       syncedIds.add(m.id)
 
       return {
@@ -205,13 +194,6 @@ async function runSync() {
         const { error } = await supabase.from('matters').upsert(rows)
         if (error) throw new Error(error.message)
       })
-
-      if (stageChanges.length > 0) {
-        await withRetry(async () => {
-          const { error } = await supabase.from('matter_stage_history').insert(stageChanges)
-          if (error) throw new Error(error.message)
-        })
-      }
     } catch (err) {
       console.error('[sync/clio] Failed to write to Supabase', err)
       return NextResponse.json(
@@ -219,14 +201,12 @@ async function runSync() {
           error: 'Failed to write to Supabase',
           details: err instanceof Error ? err.message : String(err),
           totalSynced,
-          transitionsLogged,
         },
         { status: 500 }
       )
     }
 
     totalSynced += rows.length
-    transitionsLogged += stageChanges.length
     url = json.meta?.paging?.next ?? null
   }
 
@@ -235,8 +215,7 @@ async function runSync() {
   // Closed rather than delete it — every active view already filters
   // status=Closed out, but Monthly Performance intentionally still counts
   // a matter's submission after it closes, which needs the row to still
-  // exist. Deleting would also erase its matter_stage_history permanently,
-  // and Clio has no API for us to ever recover that timing data again.
+  // exist.
   const closedIds = [...previouslyActiveIds].filter((id) => !syncedIds.has(id))
   if (closedIds.length > 0) {
     await withRetry(async () => {
@@ -251,7 +230,6 @@ async function runSync() {
   return NextResponse.json({
     success: true,
     totalSynced,
-    transitionsLogged,
     newlyClosed: closedIds.length,
   })
 }

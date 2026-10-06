@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getValidClioAccessToken } from '@/lib/clio/token'
 import { getLimitationsDateMap } from '@/lib/clio/limitations'
 import { withRetry } from '@/lib/clio/retry'
+import { requirePermission } from '@/lib/auth/session'
 
 // Runs separately from the main matter sync (app/api/sync/clio) because
 // Clio's tasks.json has no way to filter by matter, matter status, or task
@@ -11,6 +12,9 @@ import { withRetry } from '@/lib/clio/retry'
 // Clio's rate limit. That takes a couple of minutes, which is too slow to
 // bundle into the main sync button every time.
 export async function GET() {
+  const denied = await requirePermission('sync')
+  if (denied) return denied
+
   const accessToken = await getValidClioAccessToken()
   const supabase = createAdminClient()
 
