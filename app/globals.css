@@ -799,7 +799,7 @@ td.num {
 /* Column chart — one hue, value on the cap, square at the baseline */
 .cp-chart {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 2px;
 }
 .cp-col {
@@ -1101,9 +1101,24 @@ td.num {
   min-width: 0;
 }
 .cp-row-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--ink);
+}
+.cp-row-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-row-num {
+  flex-shrink: 0;
+  font-size: 0.76rem;
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .cp-row-meta {
   font-size: 0.76rem;

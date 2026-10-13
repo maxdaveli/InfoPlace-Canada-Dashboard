@@ -11,10 +11,41 @@ import { requirePermission } from '@/lib/auth/session'
 // to page through the WHOLE account's task list once, paced to stay under
 // Clio's rate limit. That takes a couple of minutes, which is too slow to
 // bundle into the main sync button every time.
+
+// Two scans at once would double the load on Clio's shared request limit
+// (reloading the page and clicking again leaves the first still running on
+// the server). This only guards one running server process, which is enough
+// for a single local server.
+// A full scan takes about 3 minutes. If one has been "running" far longer
+// than that it has almost certainly hung, so it no longer blocks a new one.
+let runningSince: number | null = null
+const STALE_AFTER_MS = 10 * 60 * 1000
+
 export async function GET() {
   const denied = await requirePermission('sync')
   if (denied) return denied
 
+  if (runningSince !== null && Date.now() - runningSince < STALE_AFTER_MS) {
+    const minutes = Math.max(1, Math.round((Date.now() - runningSince) / 60_000))
+    return NextResponse.json(
+      {
+        error: `A refresh started about ${minutes} min ago is still running — wait for it to finish, then check the dashboard.`,
+      },
+      { status: 409 }
+    )
+  }
+
+  const started = Date.now()
+  runningSince = started
+  try {
+    return await refresh()
+  } finally {
+    // Only clear our own marker, not a newer run's if this one outlived the stale cutoff.
+    if (runningSince === started) runningSince = null
+  }
+}
+
+async function refresh() {
   const accessToken = await getValidClioAccessToken()
   const supabase = createAdminClient()
 

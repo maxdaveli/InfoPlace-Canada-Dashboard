@@ -1,4 +1,4 @@
-import { withRetry } from './retry'
+import { clioFetch } from './request'
 
 const LIMITATIONS_TASK_NAME = 'Limitations Date'
 
@@ -22,8 +22,9 @@ const LIMITATIONS_TASK_NAME = 'Limitations Date'
 // Clio silently uses offset pagination instead, capped at 50 pages /
 // 10,000 records, and throws an ArgumentError past that (hit this
 // empirically partway through this account's ~24.5k tasks).
-const REQUEST_SPACING_MS = 1300
-
+//
+// Rate limiting is handled by clioFetch, which paces itself by Clio's
+// X-RateLimit headers and waits out any rejection instead of failing.
 export async function getLimitationsDateMap(
   accessToken: string,
   activeMatterIds: Set<number>
@@ -33,9 +34,7 @@ export async function getLimitationsDateMap(
     'https://app.clio.com/api/v4/tasks.json?limit=200&order=id(asc)&fields=name,due_at,matter{id}'
 
   while (taskUrl) {
-    const res = await withRetry(() =>
-      fetch(taskUrl as string, { headers: { Authorization: `Bearer ${accessToken}` } })
-    )
+    const res = await clioFetch(taskUrl, accessToken)
     if (!res.ok) throw new Error(`Failed to fetch tasks: ${await res.text()}`)
     const json = await res.json()
     for (const t of json.data ?? []) {
@@ -44,7 +43,6 @@ export async function getLimitationsDateMap(
       }
     }
     taskUrl = json.meta?.paging?.next ?? null
-    if (taskUrl) await new Promise((resolve) => setTimeout(resolve, REQUEST_SPACING_MS))
   }
 
   return map

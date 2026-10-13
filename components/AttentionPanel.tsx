@@ -9,6 +9,7 @@ import {
 
 type Matter = {
   id: number
+  display_number: string | null
   client_name: string | null
   matter_stage: string | null
   practice_area: string | null
@@ -16,6 +17,12 @@ type Matter = {
   open_date: string | null
   submission_date: string | null
   limitations_date: string | null
+}
+
+// A client can have several matters (e.g. a work permit and a PNP), so the
+// matter number is what tells otherwise-identical rows apart.
+function MatterNumber({ n }: { n: string | null }) {
+  return n ? <span className="compact-meta">&middot; {n}</span> : null
 }
 
 function formatDate(date: string): string {
@@ -194,7 +201,10 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
         notYetSubmitted.map((m) => (
           <div className="att-row" key={m.id}>
             <div>
-              <div className="who">{m.client_name ?? '—'}</div>
+              <div className="who">
+                  {m.client_name ?? '—'}
+                  <MatterNumber n={m.display_number} />
+                </div>
               <div className="meta">
                 {m.practice_area ?? '—'} &middot; {m.matter_stage} &middot;{' '}
                 {m.responsible_attorney ?? '—'}
@@ -244,6 +254,7 @@ export function FlaggedMattersPanel({ matters }: { matters: Matter[] }) {
           <div className="att-row compact" key={m.id}>
             <div className="who">
               {m.client_name ?? '—'}
+              <MatterNumber n={m.display_number} />
               <span className="compact-meta">&middot; {m.practice_area ?? '—'}</span>
             </div>
             <div className="right">
@@ -258,6 +269,7 @@ export function FlaggedMattersPanel({ matters }: { matters: Matter[] }) {
           <div className="att-row compact" key={m.id}>
             <div className="who">
               {m.client_name ?? '—'}
+              <MatterNumber n={m.display_number} />
               <span className="compact-meta">&middot; {m.practice_area ?? '—'}</span>
             </div>
             <div className="right">
@@ -354,7 +366,10 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
           renderRow={(m) => (
             <div className="att-row" key={m.id}>
               <div>
-                <div className="who">{m.client_name ?? '—'}</div>
+                <div className="who">
+                  {m.client_name ?? '—'}
+                  <MatterNumber n={m.display_number} />
+                </div>
                 <div className="meta">
                   {m.practice_area} &middot; {m.matter_stage} &middot;{' '}
                   {m.responsible_attorney ?? '—'}
@@ -376,7 +391,10 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
           renderRow={(m) => (
             <div className="att-row" key={m.id}>
               <div>
-                <div className="who">{m.client_name ?? '—'}</div>
+                <div className="who">
+                  {m.client_name ?? '—'}
+                  <MatterNumber n={m.display_number} />
+                </div>
                 <div className="meta">
                   {m.practice_area} &middot; {m.matter_stage} &middot;{' '}
                   {m.responsible_attorney ?? '—'}
@@ -404,7 +422,10 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
           renderRow={(m) => (
             <div className="att-row" key={m.id}>
               <div>
-                <div className="who">{m.client_name ?? '—'}</div>
+                <div className="who">
+                  {m.client_name ?? '—'}
+                  <MatterNumber n={m.display_number} />
+                </div>
                 <div className="meta">
                   {m.practice_area} &middot; {m.matter_stage} &middot;{' '}
                   {m.responsible_attorney ?? '—'}
@@ -426,7 +447,10 @@ export function OverdueSubmissionsPanel({ matters }: { matters: Matter[] }) {
           renderRow={(m) => (
             <div className="att-row" key={m.id}>
               <div>
-                <div className="who">{m.client_name ?? '—'}</div>
+                <div className="who">
+                  {m.client_name ?? '—'}
+                  <MatterNumber n={m.display_number} />
+                </div>
                 <div className="meta">
                   {m.practice_area ?? '—'} &middot; {m.matter_stage} &middot;{' '}
                   {m.responsible_attorney ?? '—'}

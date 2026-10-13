@@ -1,42 +1,15 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-
-type SyncResult =
-  | { success: true; limitationsDatesFound: number }
-  | { error: string; details?: string }
+import { useLimitationsSync } from '@/components/LimitationsSyncProvider'
 
 export function LimitationsSyncButton() {
-  const router = useRouter()
-  const [syncing, setSyncing] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
-
-  async function handleSync() {
-    setSyncing(true)
-    setMessage('This takes a couple of minutes — Clio has no faster way to fetch this…')
-
-    try {
-      const res = await fetch('/api/sync/limitations')
-      const result: SyncResult = await res.json()
-
-      if ('success' in result && result.success) {
-        setMessage(`Found ${result.limitationsDatesFound} limitations dates`)
-        router.refresh()
-      } else {
-        setMessage(`Failed: ${'error' in result ? result.error : 'unknown error'}`)
-      }
-    } catch {
-      setMessage('Failed: could not reach the server')
-    } finally {
-      setSyncing(false)
-    }
-  }
+  const { status, message, start } = useLimitationsSync()
+  const syncing = status === 'running'
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
       <button
-        onClick={handleSync}
+        onClick={start}
         disabled={syncing}
         style={{
           border: '1px solid var(--border)',

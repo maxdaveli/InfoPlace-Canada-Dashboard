@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import {
+  ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
   PRE_SUBMISSION_STAGES,
   SUBMISSION_SLA_DAYS,
@@ -10,6 +11,7 @@ import {
 
 type Matter = {
   id: number
+  display_number: string | null
   client_name: string | null
   practice_area: string | null
   matter_stage: string | null
@@ -37,16 +39,28 @@ export type MattersPresetDetail = { label: string; ids: number[] }
 
 // Everything from Submitted onward folds into one column — the card is about
 // where prep work sits, not which IRCC follow-up a matter is waiting on.
+// `short` is the axis label, kept brief so six bars fit across a narrow card;
+// `label` is the full name used in tooltips and the detail list.
 const COLUMNS = [
-  { key: 'onboarding', label: 'Onboarding', stages: ['ONBOARDING'] },
-  { key: 'gathering', label: 'Gathering', stages: ['DOCUMENT GATHERING'] },
-  { key: 'review', label: 'Review', stages: ['DOCUMENT REVIEW'] },
-  { key: 'finalization', label: 'Finalization', stages: ['DOCUMENT FINALIZATION'] },
+  { key: 'onboarding', label: 'Onboarding', short: 'Onboard', stages: ['ONBOARDING'] },
+  { key: 'gathering', label: 'Gathering', short: 'Gather', stages: ['DOCUMENT GATHERING'] },
+  { key: 'review', label: 'Review', short: 'Review', stages: ['DOCUMENT REVIEW'] },
+  {
+    key: 'finalization',
+    label: 'Finalization',
+    short: 'Finalize',
+    stages: ['DOCUMENT FINALIZATION'],
+  },
   {
     key: 'submission',
     label: 'Submission',
+    short: 'Submit',
     stages: PIPELINE_STAGE_ORDER.slice(PIPELINE_STAGE_ORDER.indexOf('SUBMITTED')),
   },
+  // Everything not covered by a bar or flag here — other stages (Approved,
+  // Tuition Deposit, Letter of Introduction, ...) and matters with no stage —
+  // so each card's buckets add up to its total. Matched in bucketMatters.
+  { key: 'other', label: 'Other / no stage', short: 'Other', stages: [] as string[] },
 ]
 
 const FLAGS = [
@@ -54,6 +68,8 @@ const FLAGS = [
   { key: 'hold', label: 'on hold', className: 'warning' },
   { key: 'recon', label: 'reconsideration', className: 'recon' },
 ] as const
+
+const KNOWN_STAGES = new Set([...PIPELINE_STAGE_ORDER, ...ATTENTION_STAGES])
 
 const SLOW_AFTER_DAYS = 30
 const CARDS_SHOWN = 3
@@ -67,6 +83,9 @@ function daysOpen(openDate: string | null): number | null {
 }
 
 function bucketMatters(matters: Matter[], key: string): Matter[] {
+  if (key === 'other') {
+    return matters.filter((m) => !m.matter_stage || !KNOWN_STAGES.has(m.matter_stage))
+  }
   const column = COLUMNS.find((c) => c.key === key)
   if (column) return matters.filter((m) => m.matter_stage && column.stages.includes(m.matter_stage))
   if (key === 'hold') return matters.filter((m) => m.matter_stage === 'ON HOLD')
@@ -161,6 +180,7 @@ export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
 
   const selectedLead = selected && leads.find((l) => l.name === selected.lead)
   const isSubmission = selected?.bucket === 'submission'
+  const isOther = selected?.bucket === 'other'
   const detail = selectedLead
     ? bucketMatters(selectedLead.matters, selected.bucket).sort((a, b) => {
         if (isSubmission) {
@@ -257,7 +277,7 @@ export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
                           </span>
                         )}
                       </span>
-                      <span className="cp-col-label">{col.label}</span>
+                      <span className="cp-col-label">{col.short}</span>
                     </button>
                   )
                 })}
@@ -341,8 +361,14 @@ export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
                 return (
                   <div className="cp-row" key={m.id}>
                     <div className="cp-row-main">
-                      <div className="cp-row-name">{m.client_name ?? '—'}</div>
+                      <div className="cp-row-name">
+                        <span className="cp-row-name-text">{m.client_name ?? '—'}</span>
+                        {m.display_number && (
+                          <span className="cp-row-num">&middot; {m.display_number}</span>
+                        )}
+                      </div>
                       <div className="cp-row-meta">
+                        {isOther && <>{m.matter_stage ?? 'No stage set'} &middot; </>}
                         {m.practice_area ?? '—'}
                         {withStaff && <> &middot; w/ {withStaff}</>}
                         {m.applicant_count != null && m.applicant_count > 1 && (

@@ -150,14 +150,16 @@ export async function DashboardView({ segment }: { segment: Segment }) {
     count: matters.filter((m) => m.matter_stage === stage).length,
     color: ordinalColor(i, PIPELINE_STAGE_ORDER.length),
   }))
+  // Matches the "Other / no stage" row on each consultant card, so the two
+  // sections count the same matters.
   const otherStageCount = matters.filter(
     (m) =>
-      m.matter_stage &&
-      !PIPELINE_STAGE_ORDER.includes(m.matter_stage) &&
-      !ATTENTION_STAGES.includes(m.matter_stage)
+      !m.matter_stage ||
+      (!PIPELINE_STAGE_ORDER.includes(m.matter_stage) &&
+        !ATTENTION_STAGES.includes(m.matter_stage))
   ).length
   if (otherStageCount > 0) {
-    pipeline.push({ label: 'Other', count: otherStageCount, color: '#898781' })
+    pipeline.push({ label: 'Other / no stage', count: otherStageCount, color: '#898781' })
   }
 
   const byLeadConsultant = groupCount(matters, (m) => m.responsible_attorney)

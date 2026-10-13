@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getValidClioAccessToken } from '@/lib/clio/token'
 import { withRetry } from '@/lib/clio/retry'
+import { clioFetch } from '@/lib/clio/request'
 import { requirePermission } from '@/lib/auth/session'
 
 const FIELDS = [
@@ -30,9 +31,9 @@ const SUBMISSION_DATE_FIELD = 'Submission Date'
 // picklist OPTION's internal id, not the number itself. Resolve that
 // mapping once per sync run, not per matter.
 async function getApplicantCountOptionMap(accessToken: string): Promise<Map<number, number>> {
-  const res = await fetch(
+  const res = await clioFetch(
     'https://app.clio.com/api/v4/custom_fields.json?limit=200&fields=id,name,field_type,picklist_options{id,option}',
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+    accessToken
   )
 
   if (!res.ok) {
@@ -127,9 +128,7 @@ async function runSync() {
   const syncedIds = new Set<number>()
 
   while (url) {
-    const res = await withRetry(() =>
-      fetch(url as string, { headers: { Authorization: `Bearer ${accessToken}` } })
-    )
+    const res = await clioFetch(url as string, accessToken)
 
     if (!res.ok) {
       const details = await res.text()
