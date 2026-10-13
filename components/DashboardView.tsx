@@ -15,6 +15,7 @@ import {
 import { KpiRow } from '@/components/KpiRow'
 import { MonthlyPerformance, type Submission } from '@/components/MonthlyPerformance'
 import { StaffCaseloadBoard } from '@/components/StaffCaseloadBoard'
+import { ConsultantPipelines } from '@/components/ConsultantPipelines'
 import { StackedBarList } from '@/components/StackedBarList'
 import { DashboardTabs } from '@/components/DashboardTabs'
 import { SectionNav } from '@/components/SectionNav'
@@ -238,6 +239,17 @@ export async function DashboardView({ segment }: { segment: Segment }) {
           <h2>Pipeline</h2>
           <div className="desc">Active matters by stage, in order</div>
           <BarList items={pipeline} />
+        </div>
+      </section>
+
+      <section id="consultants">
+        <div className="panel">
+          <h2>Consultant pipelines</h2>
+          <div className="desc">
+            Bars share one scale so consultants compare at a glance &middot; click any number to
+            list the names
+          </div>
+          <ConsultantPipelines matters={matters} />
         </div>
       </section>
 

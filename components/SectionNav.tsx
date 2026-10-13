@@ -1,5 +1,6 @@
 export const DASHBOARD_SECTIONS = [
   { id: 'pipeline', label: 'Pipeline' },
+  { id: 'consultants', label: 'Consultants' },
   { id: 'not-yet-submitted', label: 'Not yet submitted' },
   { id: 'past-expected', label: 'Past expected time' },
   { id: 'flagged', label: 'Flagged' },

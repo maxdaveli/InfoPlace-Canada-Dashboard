@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { MATTERS_PRESET_EVENT, type MattersPresetDetail } from '@/components/ConsultantPipelines'
 
 type Matter = {
   id: number
@@ -59,7 +60,27 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
   const [sortKey, setSortKey] = useState<SortKey>('days_open')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [page, setPage] = useState(1)
+  const [preset, setPreset] = useState<{ label: string; ids: Set<number> } | null>(null)
   const topRef = useRef<HTMLDivElement>(null)
+
+  // "Open in full list" from the consultant cards: show exactly that set of
+  // matters, starting from a clean slate of filters.
+  useEffect(() => {
+    function onPreset(e: Event) {
+      const { label, ids } = (e as CustomEvent<MattersPresetDetail>).detail
+      setPreset({ label, ids: new Set(ids) })
+      setSearch('')
+      setStatus(ALL)
+      setStage(ALL)
+      setAttorney(ALL)
+      setStaff(ALL)
+      setSortKey('days_open')
+      setSortDir('desc')
+      setPage(1)
+    }
+    window.addEventListener(MATTERS_PRESET_EVENT, onPreset)
+    return () => window.removeEventListener(MATTERS_PRESET_EVENT, onPreset)
+  }, [])
 
   function goToPage(p: number) {
     setPage(p)
@@ -81,6 +102,7 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
     const q = search.trim().toLowerCase()
     let result = matters.map((m) => ({ ...m, days_open: daysOpen(m.open_date) }))
 
+    if (preset) result = result.filter((m) => preset.ids.has(m.id))
     if (q) {
       result = result.filter((m) =>
         [m.display_number, m.client_name, m.practice_area, m.matter_stage]
@@ -103,7 +125,7 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
     })
 
     return result
-  }, [matters, search, status, stage, attorney, staff, sortKey, sortDir])
+  }, [matters, preset, search, status, stage, attorney, staff, sortKey, sortDir])
 
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -129,6 +151,20 @@ export function MattersTable({ matters }: { matters: Matter[] }) {
   return (
     <div>
       <div ref={topRef} />
+      {preset && (
+        <div className="preset-bar">
+          <span className="chip recon">Showing: {preset.label}</span>
+          <button
+            className="link-btn"
+            onClick={() => {
+              setPreset(null)
+              setPage(1)
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
       <div className="filters">
         <input
           type="text"
