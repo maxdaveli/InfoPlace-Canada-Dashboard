@@ -44,6 +44,10 @@ export async function proxy(request: NextRequest) {
   return response
 }
 
+// /api/mcp is skipped here on purpose: it isn't used from a browser, so it
+// has no login session. It checks its own secret bearer token instead.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: [
+    '/((?!api/mcp|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+  ],
 }

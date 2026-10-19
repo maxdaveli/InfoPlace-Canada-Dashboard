@@ -207,6 +207,74 @@ html {
   color: var(--ink);
   border-color: var(--accent);
 }
+.panel-controls {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 12px;
+  flex-shrink: 0;
+}
+.panel-controls button {
+  padding: 5px 11px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.panel-controls button:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.collapse-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.collapse-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.collapse-title {
+  flex: 1;
+  min-width: 0;
+}
+.collapse-chev {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  margin: -3px 4px 0 0;
+  border-right: 2px solid var(--ink-muted);
+  border-bottom: 2px solid var(--ink-muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.collapse-btn[aria-expanded="false"] .collapse-chev {
+  transform: rotate(-45deg);
+  margin-top: 0;
+}
+.panel.is-collapsed .desc {
+  margin-bottom: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .collapse-chev {
+    transition: none;
+  }
+}
 section[id] {
   scroll-margin-top: 70px;
 }

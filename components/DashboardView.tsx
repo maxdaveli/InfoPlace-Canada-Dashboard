@@ -19,6 +19,7 @@ import { ConsultantPipelines } from '@/components/ConsultantPipelines'
 import { StackedBarList } from '@/components/StackedBarList'
 import { DashboardTabs } from '@/components/DashboardTabs'
 import { SectionNav } from '@/components/SectionNav'
+import { CollapsiblePanel } from '@/components/CollapsiblePanel'
 import {
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
@@ -166,14 +167,6 @@ export async function DashboardView({ segment }: { segment: Segment }) {
   const byCaseOfficer = groupCount(matters, (m) => m.responsible_staff)
   const byCaseType = groupCount(matters, (m) => m.practice_area)
 
-  const leadStageBreakdown = byLeadConsultant.map((lead) => {
-    const theirs = matters.filter((m) => (m.responsible_attorney ?? 'Unassigned') === lead.label)
-    return { label: lead.label, total: theirs.length, segments: stageSegments(theirs) }
-  })
-  const staffStageBreakdown = byCaseOfficer.map((officer) => {
-    const theirs = matters.filter((m) => (m.responsible_staff ?? 'Unassigned') === officer.label)
-    return { label: officer.label, total: theirs.length, segments: stageSegments(theirs) }
-  })
   const stagesInUse = new Set(matters.map((m) => m.matter_stage).filter(Boolean))
   const stageLegend = STAGE_COLORS.filter((s) => stagesInUse.has(s.stage))
 
@@ -236,114 +229,107 @@ export async function DashboardView({ segment }: { segment: Segment }) {
 
       <SectionNav />
 
-      <section id="pipeline">
-        <div className="panel">
-          <h2>Pipeline</h2>
-          <div className="desc">Active matters by stage, in order</div>
-          <BarList items={pipeline} />
-        </div>
-      </section>
-
-      <section id="consultants">
-        <div className="panel">
-          <h2>Consultant pipelines</h2>
-          <div className="desc">
+      {/* defaultOpen is what a person sees until they fold or open a panel
+          themselves; after that their own choice is remembered in their browser. */}
+      <CollapsiblePanel
+        id="consultants"
+        title="Consultant pipelines"
+        desc={
+          <>
             Bars share one scale so consultants compare at a glance &middot; click any number to
             list the names
+          </>
+        }
+      >
+        <ConsultantPipelines matters={matters} />
+      </CollapsiblePanel>
+
+      <CollapsiblePanel
+        id="not-yet-submitted"
+        title={<>Needs attention &mdash; Not Yet Submitted</>}
+        desc={<>Matters still in prep that haven&rsquo;t been submitted after 30+ days</>}
+      >
+        {canSync && (
+          <div style={{ marginBottom: 16 }}>
+            <LimitationsSyncButton />
           </div>
-          <ConsultantPipelines matters={matters} />
-        </div>
-      </section>
+        )}
+        <AttentionPanel matters={matters} />
+      </CollapsiblePanel>
 
-      <section id="not-yet-submitted">
-        <div className="panel">
-          <h2>Needs attention &mdash; Not Yet Submitted</h2>
-          <div className="desc">Matters still in prep that haven&rsquo;t been submitted after 30+ days</div>
-          {canSync && (
-            <div style={{ marginBottom: 16 }}>
-              <LimitationsSyncButton />
-            </div>
-          )}
-          <AttentionPanel matters={matters} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="flagged"
+        title="Flagged Matters"
+        desc="On hold or in reconsideration, regardless of submission status"
+        defaultOpen={false}
+      >
+        <FlaggedMattersPanel matters={matters} />
+      </CollapsiblePanel>
 
-      <section id="past-expected">
-        <div className="panel">
-          <h2>Submitted — Past Expected Decision Time</h2>
-          <div className="desc">Awaiting IRCC longer than the expected processing time for the case type</div>
-          <OverdueSubmissionsPanel matters={matters} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="by-case-type"
+        title="Active matters by case type"
+        desc="Practice area, across all active matters"
+        defaultOpen={false}
+      >
+        <BarList items={byCaseType} />
+      </CollapsiblePanel>
 
-      <section id="flagged">
-        <div className="panel">
-          <h2>Flagged Matters</h2>
-          <div className="desc">On hold or in reconsideration, regardless of submission status</div>
-          <FlaggedMattersPanel matters={matters} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="caseload"
+        title="Caseload by staff member"
+        desc={<>Current active matters per person, by stage &mdash; click a name to expand</>}
+        defaultOpen={false}
+      >
+        <StaffCaseloadBoard matters={matters} staff={byLeadConsultant.map((o) => o.label)} />
+      </CollapsiblePanel>
 
-      <section id="by-attorney">
-        <div className="panel">
-          <h2>Case load by responsible attorney</h2>
-          <div className="desc">Active matters, grouped by Clio&rsquo;s Responsible Attorney field, broken down by stage</div>
-          <StackedBarList items={leadStageBreakdown} legend={stageLegend} />
+      <CollapsiblePanel
+        id="monthly"
+        title="Monthly performance by team member"
+        desc="Matters and applications submitted in the selected month, by responsible attorney"
+        defaultOpen={false}
+      >
+        <MonthlyPerformance
+          months={months}
+          roster={performanceRoster}
+          submissions={monthlySubmissions}
+          exportName={`submitted-matters-${segment}`}
+          canExport={canExport}
+        />
+        <div className="count-note">
+          Counted by each matter&rsquo;s Submission Date. History only includes matters currently
+          in the system that have a Submission Date filled in, so older months can be lower than
+          what was really submitted.
         </div>
-      </section>
+      </CollapsiblePanel>
 
-      <section id="by-staff">
-        <div className="panel">
-          <h2>Case load by responsible staff</h2>
-          <div className="desc">Active matters, grouped by Clio&rsquo;s Responsible Staff field, broken down by stage</div>
-          <StackedBarList items={staffStageBreakdown} legend={stageLegend} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="past-expected"
+        title="Submitted — Past Expected Decision Time"
+        desc="Awaiting IRCC longer than the expected processing time for the case type"
+        defaultOpen={false}
+      >
+        <OverdueSubmissionsPanel matters={matters} />
+      </CollapsiblePanel>
 
-      <section id="by-case-type">
-        <div className="panel">
-          <h2>Active matters by case type</h2>
-          <div className="desc">Practice area, across all active matters</div>
-          <BarList items={byCaseType} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="pipeline"
+        title="Pipeline"
+        desc="Active matters by stage, in order"
+        defaultOpen={false}
+      >
+        <BarList items={pipeline} />
+      </CollapsiblePanel>
 
-      <section id="caseload">
-        <div className="panel">
-          <h2>Caseload by staff member</h2>
-          <div className="desc">Current active matters per person, by stage &mdash; click a name to expand</div>
-          <StaffCaseloadBoard matters={matters} staff={byLeadConsultant.map((o) => o.label)} />
-        </div>
-      </section>
-
-      <section id="monthly">
-        <div className="panel">
-          <h2>Monthly performance by team member</h2>
-          <div className="desc">
-            Matters and applications submitted in the selected month, by responsible attorney
-          </div>
-          <MonthlyPerformance
-            months={months}
-            roster={performanceRoster}
-            submissions={monthlySubmissions}
-            exportName={`submitted-matters-${segment}`}
-            canExport={canExport}
-          />
-          <div className="count-note">
-            Counted by each matter&rsquo;s Submission Date. History only includes matters
-            currently in the system that have a Submission Date filled in, so older months can be
-            lower than what was really submitted.
-          </div>
-        </div>
-      </section>
-
-      <section id="all-matters">
-        <div className="panel">
-          <h2>All matters</h2>
-          <div className="desc">Search, filter, and sort every active matter</div>
-          <MattersTable matters={matters} />
-        </div>
-      </section>
+      <CollapsiblePanel
+        id="all-matters"
+        title="All matters"
+        desc="Search, filter, and sort every active matter"
+        defaultOpen={false}
+      >
+        <MattersTable matters={matters} />
+      </CollapsiblePanel>
     </main>
   )
 }

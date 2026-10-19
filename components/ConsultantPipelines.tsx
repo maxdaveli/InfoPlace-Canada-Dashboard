@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { OPEN_PANEL_EVENT } from '@/components/CollapsiblePanel'
 import {
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
@@ -210,7 +211,11 @@ export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
         detail: { label: detailTitle, ids: detail.map((m) => m.id) },
       })
     )
-    document.getElementById('all-matters')?.scrollIntoView({ block: 'start' })
+    // All matters may be folded away; open it, then scroll once it has expanded.
+    window.dispatchEvent(new CustomEvent<string>(OPEN_PANEL_EVENT, { detail: 'all-matters' }))
+    requestAnimationFrame(() =>
+      document.getElementById('all-matters')?.scrollIntoView({ block: 'start' })
+    )
   }
 
   return (
