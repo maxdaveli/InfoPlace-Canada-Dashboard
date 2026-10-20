@@ -1,7 +1,8 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createSessionClient } from '@/lib/supabase/server'
 import { getCurrentUser } from '@/lib/auth/session'
-import { can } from '@/lib/auth/permissions'
+import { can, homePathFor } from '@/lib/auth/permissions'
 import { UserMenu } from '@/components/UserMenu'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
@@ -109,16 +110,42 @@ async function fetchSubmissions(
   return { data: all, error: null }
 }
 
-export async function DashboardView({ segment }: { segment: Segment }) {
+// `lead` narrows the whole page to one consultant's cases (their own page, or
+// an admin/staff preview of it). Without it this is a team dashboard.
+export async function DashboardView({
+  segment = 'immigration',
+  lead,
+}: {
+  segment?: Segment
+  lead?: string
+}) {
   // proxy.ts already turned away anyone not signed in, so reaching here
   // with no user means the account has no role assigned yet.
   const user = await getCurrentUser()
   if (!user) redirect('/login?error=no-access')
 
+  // Staff only ever see their own cases: the team dashboards, and anyone
+  // else's page, send them back to their own.
+  const ownCasesOnly = user.role === 'staff'
+  if (ownCasesOnly && lead !== user.clioName) {
+    redirect(homePathFor('staff'))
+  }
+
   const supabase = await createSessionClient()
-  const meta = SEGMENT_META[segment]
+  const firstName = lead?.split(' ')[0]
+  const meta = lead
+    ? {
+        title: ownCasesOnly ? 'My caseload' : `${lead} — consultant view`,
+        sub: ownCasesOnly
+          ? `InfoPlace Canada · ${lead}`
+          : `What ${firstName} sees when they sign in`,
+      }
+    : SEGMENT_META[segment]
   const canSync = can(user.role, 'sync')
+  const canRefreshLimitations = can(user.role, 'refreshLimitations')
   const canExport = can(user.role, 'export')
+  const inScope = (m: { practice_area: string | null; responsible_attorney: string | null }) =>
+    lead ? m.responsible_attorney === lead : inSegment(m.practice_area, segment)
 
   const months = lastMonths(12)
   const rangeStart = `${months[months.length - 1].key}-01`
@@ -141,10 +168,10 @@ export async function DashboardView({ segment }: { segment: Segment }) {
     )
   }
 
-  const matters = ((data ?? []) as Matter[]).filter((m) => inSegment(m.practice_area, segment))
+  const matters = ((data ?? []) as Matter[]).filter(inScope)
   // Counted by Submission Date alone, not stage — staff sometimes submit
   // and forget to move the stage off Document Finalization.
-  const submissions = submissionsResult.data.filter((m) => inSegment(m.practice_area, segment))
+  const submissions = submissionsResult.data.filter(inScope)
 
   const pipeline = PIPELINE_STAGE_ORDER.map((stage, i) => ({
     label: stage,
@@ -223,7 +250,15 @@ export async function DashboardView({ segment }: { segment: Segment }) {
         </div>
       </div>
 
-      <DashboardTabs active={segment} />
+      {lead ? (
+        !ownCasesOnly && (
+          <p className="back-link">
+            <Link href="/">&larr; Back to the team dashboard</Link>
+          </p>
+        )
+      ) : (
+        <DashboardTabs active={segment} />
+      )}
 
       <KpiRow kpis={kpis} />
 
@@ -241,7 +276,10 @@ export async function DashboardView({ segment }: { segment: Segment }) {
           </>
         }
       >
-        <ConsultantPipelines matters={matters} />
+        <ConsultantPipelines
+          matters={matters}
+          viewBase={!lead && !ownCasesOnly ? '/consultant' : undefined}
+        />
       </CollapsiblePanel>
 
       <CollapsiblePanel
@@ -249,7 +287,7 @@ export async function DashboardView({ segment }: { segment: Segment }) {
         title={<>Needs attention &mdash; Not Yet Submitted</>}
         desc={<>Matters still in prep that haven&rsquo;t been submitted after 30+ days</>}
       >
-        {canSync && (
+        {canRefreshLimitations && (
           <div style={{ marginBottom: 16 }}>
             <LimitationsSyncButton />
           </div>
@@ -294,7 +332,7 @@ export async function DashboardView({ segment }: { segment: Segment }) {
           months={months}
           roster={performanceRoster}
           submissions={monthlySubmissions}
-          exportName={`submitted-matters-${segment}`}
+          exportName={`submitted-matters-${lead ? lead.toLowerCase().replace(/[^a-z0-9]+/g, '-') : segment}`}
           canExport={canExport}
         />
         <div className="count-note">

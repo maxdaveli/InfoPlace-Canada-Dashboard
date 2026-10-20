@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { OPEN_PANEL_EVENT } from '@/components/CollapsiblePanel'
 import {
   ATTENTION_STAGES,
@@ -154,7 +155,14 @@ function SubmissionPill({ m }: { m: Matter }) {
 
 type Selection = { lead: string; bucket: string }
 
-export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
+// `viewBase` (admin/staff only) adds a link on each card to that consultant's own page.
+export function ConsultantPipelines({
+  matters,
+  viewBase,
+}: {
+  matters: Matter[]
+  viewBase?: string
+}) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [page, setPage] = useState(1)
@@ -236,6 +244,14 @@ export function ConsultantPipelines({ matters }: { matters: Matter[] }) {
                 <div className="cp-ident">
                   <div className="cp-name">{lead.name}</div>
                   <div className="cp-role">Lead consultant</div>
+                  {viewBase && lead.name !== 'Unassigned' && (
+                    <Link
+                      className="cp-view-link"
+                      href={`${viewBase}/${encodeURIComponent(lead.name)}`}
+                    >
+                      See their page &rsaquo;
+                    </Link>
+                  )}
                 </div>
                 <div className="cp-total">
                   <div className="cp-total-num">{total}</div>

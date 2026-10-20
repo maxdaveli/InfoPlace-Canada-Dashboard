@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { login } from './actions'
 import { SubmitButton } from '@/components/SubmitButton'
 import { getCurrentUser } from '@/lib/auth/session'
+import { homePathFor } from '@/lib/auth/permissions'
 
 const MESSAGES: Record<string, string> = {
   invalid: 'Incorrect email or password.',
@@ -13,7 +14,8 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string }>
 }) {
-  if (await getCurrentUser()) redirect('/')
+  const current = await getCurrentUser()
+  if (current) redirect(homePathFor(current.role))
 
   const { error } = await searchParams
   const message = error ? MESSAGES[error] : undefined

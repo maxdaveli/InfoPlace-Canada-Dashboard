@@ -22,7 +22,7 @@ let runningSince: number | null = null
 const STALE_AFTER_MS = 10 * 60 * 1000
 
 export async function GET() {
-  const denied = await requirePermission('sync')
+  const denied = await requirePermission('refreshLimitations')
   if (denied) return denied
 
   if (runningSince !== null && Date.now() - runningSince < STALE_AFTER_MS) {

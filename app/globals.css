@@ -231,6 +231,27 @@ html {
   border-color: var(--accent);
 }
 
+.back-link {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.back-link a,
+.cp-view-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.cp-view-link {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.back-link a:hover,
+.cp-view-link:hover {
+  text-decoration: underline;
+}
+
 .collapse-btn {
   display: flex;
   align-items: center;
