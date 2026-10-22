@@ -55,17 +55,17 @@ export const SUBMISSION_SLA_DAYS: Record<string, number> = {
   'LMIA Application': 120,
 }
 
-// 6-shade ordinal ramp, lightest (earliest stage) to darkest (latest) —
-// same ramp as the mockup.
+// 7-shade ordinal ramp, lightest (earliest stage) to darkest (latest),
+// built around the InfoPlace brand red (#9B0B0B).
 //
 export const ORDINAL_RAMP = [
-  '#86b6ef',
-  '#6da7ec',
-  '#5598e7',
-  '#2a78d6',
-  '#256abf',
-  '#1c5cab',
-  '#184f95',
+  '#e8a99f',
+  '#dc8475',
+  '#cc5d4d',
+  '#b83226',
+  '#9b0b0b',
+  '#7f0909',
+  '#5f0606',
 ]
 
 export function ordinalColor(index: number, total: number): string {

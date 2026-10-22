@@ -153,21 +153,7 @@ export function MonthlyPerformance({
           <option value={ALL}>All 12 months</option>
         </select>
         {canExport && (
-          <button
-            onClick={exportCsv}
-            disabled={inPeriod.length === 0}
-            style={{
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              padding: '7px 12px',
-              background: 'var(--surface-raised)',
-              color: 'var(--ink)',
-              fontSize: '0.83rem',
-              fontWeight: 600,
-              cursor: inPeriod.length === 0 ? 'default' : 'pointer',
-              opacity: inPeriod.length === 0 ? 0.5 : 1,
-            }}
-          >
+          <button onClick={exportCsv} disabled={inPeriod.length === 0} className="cp-btn">
             Export {periodLabel} (CSV, opens in Excel)
           </button>
         )}

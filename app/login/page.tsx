@@ -23,8 +23,10 @@ export default async function LoginPage({
   return (
     <main className="login-wrap">
       <form action={login} className="login-card">
-        <h1>InfoPlace Canada</h1>
-        <div className="sub">Case load dashboard &middot; sign in</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="brand-logo" src="/infoplace-logo.png" alt="InfoPlace Canada" />
+        <h1>Case load dashboard</h1>
+        <div className="sub">Sign in to see your team&rsquo;s cases</div>
 
         {message && (
           <div className="login-error" role="alert">

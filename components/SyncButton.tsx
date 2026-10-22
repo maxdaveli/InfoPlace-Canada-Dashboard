@@ -37,14 +37,10 @@ export function SyncButton() {
 
   return (
     <div className="flex items-center gap-3">
-      <button
-        onClick={handleSync}
-        className="rounded-md bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-        disabled={syncing}
-      >
+      <button onClick={handleSync} className="primary-btn" disabled={syncing}>
         {syncing ? 'Syncing…' : 'Sync from Clio'}
       </button>
-      {message && <span className="text-sm text-gray-500">{message}</span>}
+      {message && <span className="status-msg">{message}</span>}
     </div>
   )
 }

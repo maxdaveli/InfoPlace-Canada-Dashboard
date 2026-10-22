@@ -187,7 +187,7 @@ export async function DashboardView({
         !ATTENTION_STAGES.includes(m.matter_stage))
   ).length
   if (otherStageCount > 0) {
-    pipeline.push({ label: 'Other / no stage', count: otherStageCount, color: '#898781' })
+    pipeline.push({ label: 'Other / no stage', count: otherStageCount, color: '#b6aca6' })
   }
 
   const byLeadConsultant = groupCount(matters, (m) => m.responsible_attorney)
@@ -236,11 +236,15 @@ export async function DashboardView({
   return (
     <main className="dash">
       <div className="top">
-        <div>
-          <h1>{meta.title}</h1>
-          <div className="sub">{meta.sub}</div>
+        <div className="brandbox">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="brand-logo" src="/infoplace-logo.png" alt="InfoPlace Canada" />
+          <div>
+            <h1>{meta.title}</h1>
+            <div className="sub">{meta.sub}</div>
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div className="top-actions">
           <span className="badge">
             <span className="dot" />
             Live &middot; synced from Clio Manage
@@ -368,6 +372,13 @@ export async function DashboardView({
       >
         <MattersTable matters={matters} />
       </CollapsiblePanel>
+
+      <footer className="site-foot">
+        <a href="https://infoplacecanada.ca">infoplacecanada.ca</a>
+        <span className="sep">|</span>(519) 900-0199<span className="sep">|</span>
+        ask@InfoPlaceCanada.ca
+        <div className="tag">InfoPlace Canada · Case Load Dashboard</div>
+      </footer>
     </main>
   )
 }
