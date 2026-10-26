@@ -119,7 +119,7 @@ export function FeeCalculator() {
             <span className="fc-step">2</span>Service
           </h2>
 
-          <label className="fc-field">
+          {/* <label className="fc-field">
             <span className="fc-label">Service category</span>
             <select value={categoryKey} onChange={(e) => pickCategory(e.target.value)}>
               <option value="">Select a category&hellip;</option>
@@ -129,7 +129,7 @@ export function FeeCalculator() {
                 </option>
               ))}
             </select>
-          </label>
+          </label> */}
           {category?.catNote && <div className="fc-note fc-note-info">{category.catNote}</div>}
 
           {category && (
