@@ -2,8 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createSessionClient } from '@/lib/supabase/server'
 import { getCurrentUser } from '@/lib/auth/session'
-import { can, homePathFor } from '@/lib/auth/permissions'
-import { UserMenu } from '@/components/UserMenu'
+import { can, dashboardPathFor } from '@/lib/auth/permissions'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
 import { LimitationsSyncButton } from '@/components/LimitationsSyncButton'
@@ -128,7 +127,7 @@ export async function DashboardView({
   // else's page, send them back to their own.
   const ownCasesOnly = user.role === 'staff'
   if (ownCasesOnly && lead !== user.clioName) {
-    redirect(homePathFor('staff'))
+    redirect(dashboardPathFor('staff'))
   }
 
   const supabase = await createSessionClient()
@@ -250,14 +249,13 @@ export async function DashboardView({
             Live &middot; synced from Clio Manage
           </span>
           {canSync && <SyncButton />}
-          <UserMenu email={user.email} role={user.role} />
         </div>
       </div>
 
       {lead ? (
         !ownCasesOnly && (
           <p className="back-link">
-            <Link href="/">&larr; Back to the team dashboard</Link>
+            <Link href="/dashboard">&larr; Back to the team dashboard</Link>
           </p>
         )
       ) : (
@@ -282,7 +280,7 @@ export async function DashboardView({
       >
         <ConsultantPipelines
           matters={matters}
-          viewBase={!lead && !ownCasesOnly ? '/consultant' : undefined}
+          viewBase={!lead && !ownCasesOnly ? '/dashboard/consultant' : undefined}
         />
       </CollapsiblePanel>
 
