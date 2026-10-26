@@ -9,7 +9,8 @@ export function AppHeader({ email, role }: { email: string; role: Role }) {
     <header className="app-header">
       <div className="app-header-inner">
         <Link href="/" className="app-brand">
-          InfoPlace <span>Canada</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/infoplace-logo.png" alt="InfoPlace Canada" />
         </Link>
         <nav className="app-nav">
           <Link href="/">All tools</Link>

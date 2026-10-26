@@ -236,8 +236,6 @@ export async function DashboardView({
     <main className="dash">
       <div className="top">
         <div className="brandbox">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="brand-logo" src="/infoplace-logo.png" alt="InfoPlace Canada" />
           <div>
             <h1>{meta.title}</h1>
             <div className="sub">{meta.sub}</div>

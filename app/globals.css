@@ -1523,14 +1523,12 @@ a.link-btn {
   padding: 0 20px;
 }
 .app-brand {
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-  text-decoration: none;
+  display: block;
 }
-.app-brand span {
-  color: #9b0b0b;
+.app-brand img {
+  display: block;
+  height: 34px;
+  width: auto;
 }
 .app-nav {
   flex: 1;
