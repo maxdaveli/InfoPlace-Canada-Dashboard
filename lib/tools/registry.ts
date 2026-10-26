@@ -8,6 +8,9 @@ export type Tool = {
   title: string
   description: string
   roles: Role[]
+  // A hidden tool has no tile on the home page, but can still be opened by its
+  // address. Used while a tool is being built.
+  hidden?: boolean
   href: (role: Role) => string
 }
 
@@ -31,7 +34,7 @@ export const TOOLS: Tool[] = [
 ]
 
 export function toolsFor(role: Role): Tool[] {
-  return TOOLS.filter((t) => t.roles.includes(role))
+  return TOOLS.filter((t) => !t.hidden && t.roles.includes(role))
 }
 
 export function canOpenTool(role: Role, toolId: string): boolean {
