@@ -16,13 +16,13 @@ export const SEGMENT_META: Record<Segment, { title: string; sub: string; href: s
   immigration: {
     title: 'Case Load Dashboard',
     sub: 'InfoPlace Canada · immigration team',
-    href: '/',
+    href: '/dashboard',
     tab: 'Immigration',
   },
   school: {
     title: 'School Admission Dashboard',
     sub: 'InfoPlace Canada · school admission team',
-    href: '/school-admission',
+    href: '/dashboard/school-admission',
     tab: 'School Admission',
   },
 }

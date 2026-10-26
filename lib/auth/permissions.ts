@@ -21,7 +21,14 @@ export function can(role: Role, permission: Permission): boolean {
   return PERMISSIONS[role].includes(permission)
 }
 
-// Where each role lands after signing in.
-export function homePathFor(role: Role): string {
-  return role === 'staff' ? '/consultant' : '/'
+// Everyone lands on the tools home page after signing in; it lists the tools
+// each role can open (see lib/tools/registry.ts).
+export function homePathFor(_role: Role): string {
+  return '/'
+}
+
+// Where each role's dashboard lives: the team view for admins, a consultant's
+// own caseload for staff.
+export function dashboardPathFor(role: Role): string {
+  return role === 'staff' ? '/dashboard/consultant' : '/dashboard'
 }

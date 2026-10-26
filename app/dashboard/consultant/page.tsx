@@ -10,7 +10,7 @@ export default async function MyCaseloadPage() {
   if (!user) redirect('/login?error=no-access')
 
   // Admins don't have a caseload of their own.
-  if (user.role !== 'staff' || !user.clioName) redirect('/')
+  if (user.role !== 'staff' || !user.clioName) redirect('/dashboard')
 
   return <DashboardView lead={user.clioName} />
 }
