@@ -3,8 +3,8 @@ import { withRetry } from './retry'
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // Clio allows about 50 requests per 60 seconds per access token, shared by
-// everything using that token (a sync click, a limitations refresh, a second
-// browser tab). Every response carries X-RateLimit-Remaining and
+// everything using that token (a sync click, a second browser tab). Every
+// response carries X-RateLimit-Remaining and
 // X-RateLimit-Reset (unix seconds), and a rejected one is a 429 with
 // Retry-After. This helper paces itself by those instead of guessing:
 //  - when the window is nearly used up, the NEXT request waits for the window

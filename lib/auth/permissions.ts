@@ -8,13 +8,12 @@ export type Role = 'admin' | 'staff'
 // (or less).
 export type Permission =
   | 'sync' // Sync from Clio: quick (a few requests), safe to repeat
-  | 'refreshLimitations' // Refresh Limitations Dates: ~3 minutes, uses most of Clio's request limit
   | 'export' // Download CSV files
   | 'manageClio' // Connect or re-connect the Clio account (OAuth)
 
 const PERMISSIONS: Record<Role, Permission[]> = {
-  admin: ['sync', 'refreshLimitations', 'export', 'manageClio'],
-  staff: ['sync', 'refreshLimitations'],
+  admin: ['sync', 'export', 'manageClio'],
+  staff: ['sync'],
 }
 
 export function can(role: Role, permission: Permission): boolean {

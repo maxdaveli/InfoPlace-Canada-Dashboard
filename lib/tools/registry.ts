@@ -19,7 +19,7 @@ export const TOOLS: Tool[] = [
     id: 'dashboard',
     title: 'Case Load Dashboard',
     description:
-      'Live matters from Clio: pipelines, needs-attention lists, limitation dates and monthly performance.',
+      'Live matters from Clio: pipelines, needs-attention lists, IRCC deadlines and monthly performance.',
     roles: ['admin', 'staff'],
     href: (role) => dashboardPathFor(role),
   },

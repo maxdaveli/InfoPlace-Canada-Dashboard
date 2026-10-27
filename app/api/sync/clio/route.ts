@@ -4,6 +4,7 @@ import { getValidClioAccessToken } from '@/lib/clio/token'
 import { withRetry } from '@/lib/clio/retry'
 import { clioFetch } from '@/lib/clio/request'
 import { requirePermission } from '@/lib/auth/session'
+import { normalizeStage } from '@/lib/dashboard/stages'
 
 const FIELDS = [
   'id',
@@ -26,6 +27,7 @@ const FIELDS = [
 
 const APPLICANT_COUNT_FIELD = '# Of Applicants'
 const SUBMISSION_DATE_FIELD = 'Submission Date'
+const IRCC_DEADLINE_FIELD = 'IRCC Deadline'
 
 // "# Of Applicants" is a Clio picklist field — its stored value is the
 // picklist OPTION's internal id, not the number itself. Resolve that
@@ -159,11 +161,19 @@ async function runSync() {
       const submissionDate =
         typeof submissionField?.value === 'string' ? submissionField.value : null
 
+      // Same kind of field: a plain date, kept as an ISO date string. Empty in
+      // Clio means no deadline, so it clears here too on the next sync.
+      const irccDeadlineField = m.custom_field_values?.find(
+        (f) => f.field_name === IRCC_DEADLINE_FIELD
+      )
+      const irccDeadline =
+        typeof irccDeadlineField?.value === 'string' ? irccDeadlineField.value : null
+
       // Normalized: Clio has the same logical stage stored with inconsistent
       // casing/whitespace across matters (e.g. "Onboarding" vs "ONBOARDING"),
       // which otherwise splits one stage into multiple entries everywhere
       // we group or filter by it.
-      const newStage = m.matter_stage?.name?.trim().toUpperCase() ?? null
+      const newStage = normalizeStage(m.matter_stage?.name)
       syncedIds.add(m.id)
 
       return {
@@ -184,6 +194,7 @@ async function runSync() {
         billable: m.billable,
         applicant_count: applicantCount,
         submission_date: submissionDate,
+        ircc_deadline: irccDeadline,
         synced_at: new Date().toISOString(),
       }
     })

@@ -1,3 +1,18 @@
+// IRCC has asked for a document or a response by a deadline: an ADR
+// (Additional Document Request) or a PFL (Procedural Fairness Letter). The
+// team keeps both under one Clio stage, though the stage has been spelled
+// several ways ("ADR", "ADR- LETTER"), so normalizeStage folds them together.
+export const ADR_STAGE = 'ADR / PFL'
+
+// Clio stage names come in inconsistent casing and spacing (e.g. "Onboarding"
+// vs "ONBOARDING"), so every stage is stored upper-cased and trimmed, and any
+// ADR / PFL spelling becomes ADR_STAGE.
+export function normalizeStage(name: string | null | undefined): string | null {
+  const stage = name?.trim().replace(/\s+/g, ' ').toUpperCase()
+  if (!stage) return null
+  return /^(ADR|PFL)\b/.test(stage) ? ADR_STAGE : stage
+}
+
 // Based on the mockup's design (Onboarding -> ... -> Submitted, plus On
 // Hold / Reconsideration as side stages), but using the REAL stage names
 // confirmed directly against this firm's Clio account, not the mockup's
@@ -10,7 +25,7 @@ export const PIPELINE_STAGE_ORDER = [
   'SUBMITTED',
   'BIOMETRIC REQUEST',
   'MEDICAL REQUEST',
-  'ADR-LETTER',
+  ADR_STAGE,
   'PASSPORT REQUEST',
   'PASSPORT STAMP CONFIRMED',
   'GCMS NOTE REQUEST',
@@ -35,7 +50,7 @@ export const SUBMITTED_WAITING_STAGES = [
   'SUBMITTED',
   'BIOMETRIC REQUEST',
   'MEDICAL REQUEST',
-  'ADR-LETTER',
+  ADR_STAGE,
   'PASSPORT REQUEST',
   'GCMS NOTE REQUEST',
 ]
@@ -110,6 +125,7 @@ const CATEGORICAL_STAGE_ORDER = [
 const STATUS_COLORS: Record<string, string> = {
   'ON HOLD': '#fab219', // warning
   RECONSIDERATION: '#ec835a', // serious
+  [ADR_STAGE]: '#c8291b', // critical: IRCC is waiting on a response by a deadline
 }
 
 // One color per known stage, shared everywhere a stage breakdown is shown
@@ -118,6 +134,7 @@ const STATUS_COLORS: Record<string, string> = {
 export const STAGE_COLORS: { stage: string; color: string }[] = [
   ...CATEGORICAL_STAGE_ORDER.map((stage, i) => ({ stage, color: CATEGORICAL_PALETTE[i] })),
   ...ATTENTION_STAGES.map((stage) => ({ stage, color: STATUS_COLORS[stage] })),
+  { stage: ADR_STAGE, color: STATUS_COLORS[ADR_STAGE] },
 ]
 
 const OTHER_COLOR = '#c3c2b7'

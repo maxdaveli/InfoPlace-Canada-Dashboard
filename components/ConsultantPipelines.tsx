@@ -3,7 +3,9 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { OPEN_PANEL_EVENT } from '@/components/CollapsiblePanel'
+import { daysUntil, deadlineChipClass, formatDate, relativeLabel } from '@/lib/dashboard/deadlines'
 import {
+  ADR_STAGE,
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
   PRE_SUBMISSION_STAGES,
@@ -22,6 +24,7 @@ type Matter = {
   responsible_staff: string | null
   open_date: string | null
   submission_date: string | null
+  ircc_deadline: string | null
 }
 
 // Same rule as the "Past Expected Decision Time" panel: only matters still
@@ -40,7 +43,9 @@ export const MATTERS_PRESET_EVENT = 'matters-table:preset'
 export type MattersPresetDetail = { label: string; ids: number[] }
 
 // Everything from Submitted onward folds into one column — the card is about
-// where prep work sits, not which IRCC follow-up a matter is waiting on.
+// where prep work sits, not which IRCC follow-up a matter is waiting on. ADR /
+// PFL matters count here too (they have been submitted), and also get their own
+// line on the card, because IRCC is waiting on us by a deadline.
 // `short` is the axis label, kept brief so six bars fit across a narrow card;
 // `label` is the full name used in tooltips and the detail list.
 const COLUMNS = [
@@ -90,6 +95,7 @@ function bucketMatters(matters: Matter[], key: string): Matter[] {
   }
   const column = COLUMNS.find((c) => c.key === key)
   if (column) return matters.filter((m) => m.matter_stage && column.stages.includes(m.matter_stage))
+  if (key === 'adr') return matters.filter((m) => m.matter_stage === ADR_STAGE)
   if (key === 'hold') return matters.filter((m) => m.matter_stage === 'ON HOLD')
   if (key === 'recon') return matters.filter((m) => m.matter_stage === 'RECONSIDERATION')
   // slow: still in prep 30+ days after opening
@@ -103,6 +109,7 @@ function bucketMatters(matters: Matter[], key: string): Matter[] {
 function bucketLabel(key: string): string {
   const column = COLUMNS.find((c) => c.key === key)
   if (column) return column.label
+  if (key === 'adr') return ADR_STAGE
   const flag = FLAGS.find((f) => f.key === key)!
   return flag.label.charAt(0).toUpperCase() + flag.label.slice(1)
 }
@@ -190,8 +197,15 @@ export function ConsultantPipelines({
   const selectedLead = selected && leads.find((l) => l.name === selected.lead)
   const isSubmission = selected?.bucket === 'submission'
   const isOther = selected?.bucket === 'other'
+  const isAdr = selected?.bucket === 'adr'
   const detail = selectedLead
     ? bucketMatters(selectedLead.matters, selected.bucket).sort((a, b) => {
+        if (isAdr) {
+          // Soonest deadline first; matters with no deadline set go last.
+          const soon = (m: Matter) => (m.ircc_deadline ? daysUntil(m.ircc_deadline) : Infinity)
+          const diff = soon(a) - soon(b)
+          if (diff !== 0 && !Number.isNaN(diff)) return diff
+        }
         if (isSubmission) {
           // Most overdue first; anything that can't be measured goes last.
           const diff =
@@ -305,6 +319,33 @@ export function ConsultantPipelines({
               </div>
 
               <div className="cp-flags">
+                {(() => {
+                  // Only consultants who have one see this line.
+                  const adr = bucketMatters(lead.matters, 'adr')
+                  if (adr.length === 0) return null
+                  const isActive = selected?.lead === lead.name && selected.bucket === 'adr'
+                  const soonest = adr
+                    .flatMap((m) => (m.ircc_deadline ? [daysUntil(m.ircc_deadline)] : []))
+                    .sort((a, b) => a - b)[0]
+                  return (
+                    <button
+                      className={`cp-flag adr${isActive ? ' active' : ''}`}
+                      onClick={() => toggle(lead.name, 'adr')}
+                      aria-pressed={isActive}
+                    >
+                      <span className="cp-flag-dot" aria-hidden />
+                      <span className="cp-flag-label">
+                        {ADR_STAGE}
+                        {soonest !== undefined && (
+                          <span className={`cp-flag-due ${deadlineChipClass(soonest)}`}>
+                            next due {relativeLabel(soonest)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="cp-flag-num">{adr.length}</span>
+                    </button>
+                  )
+                })()}
                 {FLAGS.map((flag) => {
                   const count = bucketMatters(lead.matters, flag.key).length
                   const isActive = selected?.lead === lead.name && selected.bucket === flag.key
@@ -356,7 +397,7 @@ export function ConsultantPipelines({
               <div className="cp-role">
                 {detail.length} case{detail.length === 1 ? '' : 's'} &middot; {detailApplicants}{' '}
                 applicant{detailApplicants === 1 ? '' : 's'} &middot;{' '}
-                {isSubmission ? 'most overdue first' : 'oldest first'}
+                {isAdr ? 'soonest deadline first' : isSubmission ? 'most overdue first' : 'oldest first'}
               </div>
             </div>
             <div className="cp-detail-actions">
@@ -397,7 +438,20 @@ export function ConsultantPipelines({
                         )}
                       </div>
                     </div>
-                    {isSubmission ? (
+                    {isAdr ? (
+                      m.ircc_deadline ? (
+                        <span
+                          className={`cp-age ${deadlineChipClass(daysUntil(m.ircc_deadline))}`}
+                          title={`IRCC deadline ${formatDate(m.ircc_deadline)}`}
+                        >
+                          {relativeLabel(daysUntil(m.ircc_deadline))}
+                        </span>
+                      ) : (
+                        <span className="cp-age muted" title="No IRCC Deadline set in Clio">
+                          no deadline
+                        </span>
+                      )
+                    ) : isSubmission ? (
                       <SubmissionPill m={m} />
                     ) : (
                       days != null && (

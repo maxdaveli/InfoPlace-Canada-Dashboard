@@ -13,10 +13,14 @@ export const DASHBOARD_SECTIONS = [
   { id: 'all-matters', label: 'All matters' },
 ]
 
-export function SectionNav() {
+// ADR / PFL only has a section when someone has one, so its link only shows then.
+export function SectionNav({ hasAdr = false }: { hasAdr?: boolean }) {
+  const sections = hasAdr
+    ? [DASHBOARD_SECTIONS[0], { id: 'adr', label: 'ADR / PFL' }, ...DASHBOARD_SECTIONS.slice(1)]
+    : DASHBOARD_SECTIONS
   return (
     <nav className="jump-nav" aria-label="Jump to section">
-      {DASHBOARD_SECTIONS.map((s) => (
+      {sections.map((s) => (
         <a key={s.id} href={`#${s.id}`}>
           {s.label}
         </a>

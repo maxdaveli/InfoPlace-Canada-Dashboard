@@ -1214,6 +1214,27 @@ td.num {
 .cp-flag.recon .cp-flag-dot {
   background: var(--accent);
 }
+.cp-flag.adr .cp-flag-dot {
+  background: var(--critical);
+}
+.cp-flag.adr .cp-flag-label {
+  font-weight: 650;
+  color: var(--ink);
+}
+.cp-flag-due {
+  margin-left: 8px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.cp-flag-due.critical {
+  color: var(--critical);
+}
+.cp-flag-due.warning {
+  color: #a86f00;
+}
+.cp-flag-due.good {
+  color: var(--good);
+}
 .cp-flag:disabled .cp-flag-dot {
   background: var(--grid);
 }
@@ -1401,6 +1422,10 @@ td.num {
 .cp-age.warning {
   background: var(--warning-bg);
   color: #8a5c00;
+}
+.cp-age.good {
+  background: var(--good-bg);
+  color: var(--good);
 }
 .cp-age.muted {
   background: none;

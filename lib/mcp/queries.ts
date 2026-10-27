@@ -28,11 +28,11 @@ type Row = {
   applicant_count: number | null
   open_date: string | null
   submission_date: string | null
-  limitations_date: string | null
+  ircc_deadline: string | null
 }
 
 const FIELDS =
-  'id, display_number, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, open_date, submission_date, limitations_date'
+  'id, display_number, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, open_date, submission_date, ircc_deadline'
 
 const KNOWN_STAGES = new Set([...PIPELINE_STAGE_ORDER, ...ATTENTION_STAGES])
 const SLOW_AFTER_DAYS = 30
@@ -68,8 +68,8 @@ function view(r: Row) {
     applicants: r.applicant_count,
     daysOpen: daysSince(r.open_date),
     submissionDate: r.submission_date,
-    limitationsDate: r.limitations_date,
-    daysUntilLimitations: daysUntil(r.limitations_date),
+    irccDeadline: r.ircc_deadline,
+    daysUntilIrccDeadline: daysUntil(r.ircc_deadline),
   }
 }
 

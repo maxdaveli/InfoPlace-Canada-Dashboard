@@ -5,7 +5,6 @@ import { getCurrentUser } from '@/lib/auth/session'
 import { can, dashboardPathFor } from '@/lib/auth/permissions'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
-import { LimitationsSyncButton } from '@/components/LimitationsSyncButton'
 import { BarList } from '@/components/BarList'
 import {
   AttentionPanel,
@@ -19,13 +18,16 @@ import { ConsultantPipelines } from '@/components/ConsultantPipelines'
 import { StackedBarList } from '@/components/StackedBarList'
 import { DashboardTabs } from '@/components/DashboardTabs'
 import { SectionNav } from '@/components/SectionNav'
+import { AdrPanel } from '@/components/AdrPanel'
 import { CollapsiblePanel } from '@/components/CollapsiblePanel'
 import {
+  ADR_STAGE,
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
   PRE_SUBMISSION_STAGES,
   STAGE_COLORS,
   SUBMITTED_WAITING_STAGES,
+  normalizeStage,
   ordinalColor,
   stageSegments,
 } from '@/lib/dashboard/stages'
@@ -49,7 +51,7 @@ type Matter = {
   billable: boolean | null
   applicant_count: number | null
   submission_date: string | null
-  limitations_date: string | null
+  ircc_deadline: string | null
 }
 
 function daysOpen(openDate: string | null): number | null {
@@ -141,7 +143,6 @@ export async function DashboardView({
       }
     : SEGMENT_META[segment]
   const canSync = can(user.role, 'sync')
-  const canRefreshLimitations = can(user.role, 'refreshLimitations')
   const canExport = can(user.role, 'export')
   const inScope = (m: { practice_area: string | null; responsible_attorney: string | null }) =>
     lead ? m.responsible_attorney === lead : inSegment(m.practice_area, segment)
@@ -167,10 +168,16 @@ export async function DashboardView({
     )
   }
 
-  const matters = ((data ?? []) as Matter[]).filter(inScope)
+  // Stage names are tidied on every sync, but matters synced before a spelling
+  // was recognised (e.g. "ADR- LETTER") still hold the old one until the next
+  // sync, so tidy them here too.
+  const matters = ((data ?? []) as Matter[])
+    .map((m) => ({ ...m, matter_stage: normalizeStage(m.matter_stage) }))
+    .filter(inScope)
   // Counted by Submission Date alone, not stage — staff sometimes submit
   // and forget to move the stage off Document Finalization.
   const submissions = submissionsResult.data.filter(inScope)
+  const adrCount = matters.filter((m) => m.matter_stage === ADR_STAGE).length
 
   const pipeline = PIPELINE_STAGE_ORDER.map((stage, i) => ({
     label: stage,
@@ -262,7 +269,7 @@ export async function DashboardView({
 
       <KpiRow kpis={kpis} />
 
-      <SectionNav />
+      <SectionNav hasAdr={adrCount > 0} />
 
       {/* defaultOpen is what a person sees until they fold or open a panel
           themselves; after that their own choice is remembered in their browser. */}
@@ -282,16 +289,21 @@ export async function DashboardView({
         />
       </CollapsiblePanel>
 
+      {adrCount > 0 && (
+        <CollapsiblePanel
+          id="adr"
+          title={<>Needs attention &mdash; ADR / PFL ({adrCount})</>}
+          desc={<>IRCC has asked for documents or a response &middot; soonest deadline first</>}
+        >
+          <AdrPanel matters={matters} />
+        </CollapsiblePanel>
+      )}
+
       <CollapsiblePanel
         id="not-yet-submitted"
         title={<>Needs attention &mdash; Not Yet Submitted</>}
         desc={<>Matters still in prep that haven&rsquo;t been submitted after 30+ days</>}
       >
-        {canRefreshLimitations && (
-          <div style={{ marginBottom: 16 }}>
-            <LimitationsSyncButton />
-          </div>
-        )}
         <AttentionPanel matters={matters} />
       </CollapsiblePanel>
 

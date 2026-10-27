@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Montserrat, Playfair_Display } from "next/font/google";
 import "./globals.css";
-import { LimitationsSyncProvider } from "@/components/LimitationsSyncProvider";
 import { AppHeader } from "@/components/AppHeader";
 import { getCurrentUser } from "@/lib/auth/session";
 
@@ -38,7 +37,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         {user && <AppHeader email={user.email} role={user.role} />}
-        <LimitationsSyncProvider>{children}</LimitationsSyncProvider>
+        {children}
       </body>
     </html>
   );

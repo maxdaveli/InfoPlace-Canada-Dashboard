@@ -6,6 +6,7 @@ import {
   SUBMITTED_WAITING_STAGES,
   SUBMISSION_SLA_DAYS,
 } from '@/lib/dashboard/stages'
+import { daysUntil, deadlineChipClass, formatDate, relativeLabel } from '@/lib/dashboard/deadlines'
 
 type Matter = {
   id: number
@@ -16,40 +17,13 @@ type Matter = {
   responsible_attorney: string | null
   open_date: string | null
   submission_date: string | null
-  limitations_date: string | null
+  ircc_deadline: string | null
 }
 
 // A client can have several matters (e.g. a work permit and a PNP), so the
 // matter number is what tells otherwise-identical rows apart.
 function MatterNumber({ n }: { n: string | null }) {
   return n ? <span className="compact-meta">&middot; {n}</span> : null
-}
-
-function formatDate(date: string): string {
-  return new Date(date).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-}
-
-function daysUntil(date: string): number {
-  return Math.ceil((new Date(date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-}
-
-function relativeLabel(days: number): string {
-  if (days < 0) return `${-days}d overdue`
-  if (days === 0) return 'today'
-  return `in ${days}d`
-}
-
-// Up to 7 days out (or already past): red. 8-21 days: yellow. More than
-// 21 days: green.
-function limitationsChipClass(days: number): 'critical' | 'warning' | 'good' {
-  if (days <= 7) return 'critical'
-  if (days <= 21) return 'warning'
-  return 'good'
 }
 
 type Tier = '0' | '30' | '60' | '90'
@@ -212,12 +186,12 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
             </div>
             <div className="right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
               <span className={`chip ${agingChipClass(m.days)}`}>{m.days}d</span>
-              {m.limitations_date &&
+              {m.ircc_deadline &&
                 (() => {
-                  const days = daysUntil(m.limitations_date)
+                  const days = daysUntil(m.ircc_deadline)
                   return (
-                    <span className={`chip ${limitationsChipClass(days)}`}>
-                      Limitations: {formatDate(m.limitations_date)} &middot; {relativeLabel(days)}
+                    <span className={`chip ${deadlineChipClass(days)}`}>
+                      IRCC deadline: {formatDate(m.ircc_deadline)} &middot; {relativeLabel(days)}
                     </span>
                   )
                 })()}
