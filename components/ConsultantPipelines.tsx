@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { OPEN_PANEL_EVENT } from '@/components/CollapsiblePanel'
 import { daysUntil, deadlineChipClass, formatDate, relativeLabel } from '@/lib/dashboard/deadlines'
+import type { OwnerField } from '@/lib/dashboard/assistants'
 import {
   ADR_STAGE,
   ATTENTION_STAGES,
@@ -162,21 +163,32 @@ function SubmissionPill({ m }: { m: Matter }) {
 
 type Selection = { lead: string; bucket: string }
 
-// `viewBase` (admin/staff only) adds a link on each card to that consultant's own page.
+// `viewBase` (admin/staff only) adds a link on each card to that person's own page.
+// `by` is whose caseload a card counts: consultants (Responsible Attorney) or
+// assistants (Responsible Staff). `cardsShown` lets a short, fixed list show in
+// full; `firmTotal` is the number "% of firm" is out of, when `matters` is
+// already narrowed to part of the firm.
 export function ConsultantPipelines({
   matters,
   viewBase,
+  by = 'responsible_attorney',
+  cardsShown = CARDS_SHOWN,
+  firmTotal = matters.length,
 }: {
   matters: Matter[]
   viewBase?: string
+  by?: OwnerField
+  cardsShown?: number
+  firmTotal?: number
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [page, setPage] = useState(1)
+  const isAssistants = by === 'responsible_staff'
 
   const leads = Array.from(
     matters.reduce((map, m) => {
-      const lead = m.responsible_attorney ?? 'Unassigned'
+      const lead = m[by] ?? 'Unassigned'
       map.set(lead, [...(map.get(lead) ?? []), m])
       return map
     }, new Map<string, Matter[]>())
@@ -184,8 +196,8 @@ export function ConsultantPipelines({
     .map(([name, theirs]) => ({ name, matters: theirs }))
     .sort((a, b) => b.matters.length - a.matters.length)
 
-  const visible = showAll ? leads : leads.slice(0, CARDS_SHOWN)
-  const hidden = leads.slice(CARDS_SHOWN)
+  const visible = showAll ? leads : leads.slice(0, cardsShown)
+  const hidden = leads.slice(cardsShown)
   const hiddenTotal = hidden.reduce((sum, l) => sum + l.matters.length, 0)
 
   // One scale across every visible card so consultants compare at a glance.
@@ -245,7 +257,7 @@ export function ConsultantPipelines({
       <div className="cp-grid">
         {visible.map((lead) => {
           const total = lead.matters.length
-          const share = matters.length ? Math.round((total / matters.length) * 100) : 0
+          const share = firmTotal ? Math.round((total / firmTotal) * 100) : 0
           return (
             <div
               className={`cp-card${selected?.lead === lead.name ? ' selected' : ''}`}
@@ -257,7 +269,7 @@ export function ConsultantPipelines({
                 </div>
                 <div className="cp-ident">
                   <div className="cp-name">{lead.name}</div>
-                  <div className="cp-role">Lead consultant</div>
+                  <div className="cp-role">{isAssistants ? 'Assistant' : 'Lead consultant'}</div>
                   {viewBase && lead.name !== 'Unassigned' && (
                     <Link
                       className="cp-view-link"
@@ -383,7 +395,7 @@ export function ConsultantPipelines({
             )}
           </span>
           <button className="cp-btn" onClick={() => setShowAll((v) => !v)}>
-            {showAll ? `Show top ${CARDS_SHOWN} only` : 'Show all'}
+            {showAll ? `Show top ${cardsShown} only` : 'Show all'}
           </button>
         </div>
       )}
@@ -416,10 +428,11 @@ export function ConsultantPipelines({
             <div className="cp-detail-list">
               {pageRows.map((m) => {
                 const days = daysOpen(m.open_date)
+                // The other person on the file: the assistant on a consultant's
+                // card, the consultant on an assistant's.
+                const other = isAssistants ? m.responsible_attorney : m.responsible_staff
                 const withStaff =
-                  m.responsible_staff && m.responsible_staff !== m.responsible_attorney
-                    ? firstName(m.responsible_staff)
-                    : null
+                  other && other !== m[by] ? firstName(other) : null
                 return (
                   <div className="cp-row" key={m.id}>
                     <div className="cp-row-main">

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import type { OwnerField } from '@/lib/dashboard/assistants'
 
 type MonthCol = { key: string; label: string }
 
@@ -39,13 +40,16 @@ export function MonthlyPerformance({
   submissions,
   exportName,
   canExport,
+  by = 'responsible_attorney',
 }: {
   months: MonthCol[]
   roster: string[]
   submissions: Submission[]
   exportName: string
   canExport: boolean
+  by?: OwnerField
 }) {
+  const ownerLabel = by === 'responsible_staff' ? 'Responsible Staff' : 'Responsible Attorney'
   const [period, setPeriod] = useState<string>(months[0].key)
 
   const inPeriod = useMemo(
@@ -64,7 +68,7 @@ export function MonthlyPerformance({
     const byAttorney = new Map<string, { matters: number; applications: number }>()
     for (const name of roster) byAttorney.set(name, { matters: 0, applications: 0 })
     for (const s of inPeriod) {
-      const name = s.responsible_attorney ?? 'Unassigned'
+      const name = s[by] ?? 'Unassigned'
       const cur = byAttorney.get(name) ?? { matters: 0, applications: 0 }
       cur.matters += 1
       cur.applications += s.applicant_count ?? 0
@@ -78,7 +82,7 @@ export function MonthlyPerformance({
           b.matters - a.matters ||
           a.attorney.localeCompare(b.attorney)
       )
-  }, [roster, inPeriod])
+  }, [roster, inPeriod, by])
 
   const totals = summary.reduce(
     (t, r) => ({ matters: t.matters + r.matters, applications: t.applications + r.applications }),
@@ -163,7 +167,7 @@ export function MonthlyPerformance({
         <table>
           <thead>
             <tr>
-              <th style={{ cursor: 'default' }}>Responsible Attorney</th>
+              <th style={{ cursor: 'default' }}>{ownerLabel}</th>
               <th style={{ cursor: 'default', textAlign: 'right' }}>Matters Submitted</th>
               <th style={{ cursor: 'default', textAlign: 'right' }}>Applications Submitted</th>
             </tr>

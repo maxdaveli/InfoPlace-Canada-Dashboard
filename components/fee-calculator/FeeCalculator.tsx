@@ -1,10 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { CATEGORIES } from '@/lib/fee-calculator/pricing'
+import { CATEGORIES, type AddOn } from '@/lib/fee-calculator/pricing'
 import {
   buildQuote,
+  DISCOUNT_OPTIONS,
   EMPTY_INPUT,
+  EXPEDITE_OPTIONS,
   formatMoney,
   hasRefusalOption,
   needsTwoAdultsReminder,
@@ -15,17 +17,50 @@ import { LiveQuote } from './LiveQuote'
 import { Stepper } from './Stepper'
 
 const PREPARED_BY = [
-  'Test Staff',
-  // 'Florence Akpan, RCIC, CPA, CMA',
-  // 'Hailey Nguyen',
-  // 'Omaima Junaid',
-  // 'Asha Ali',
+  'Florence Akpan, RCIC, CPA, CMA',
+  'Hailey Nguyen',
+  'Omaima Junaid',
+  'Asha Ali',
 ]
 const OTHER = '__other'
 
 function todayISO(): string {
   const now = new Date()
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+}
+
+// One add-on with its price and a counter.
+function AddOnRow({
+  item,
+  value,
+  onChange,
+}: {
+  item: AddOn
+  value: number
+  onChange: (n: number) => void
+}) {
+  return (
+    <div className="fc-addon">
+      <div className="fc-addon-text">
+        {item.label}
+        <span className="fc-addon-price">
+          {item.startingAt && 'starting at '}
+          {formatMoney(item.fee)} CAD{item.unit && ` per ${item.unit}`}
+          {item.noDiscountNote && (
+            <>
+              {' '}
+              &middot; <span className="fc-warn">no discount</span>
+            </>
+          )}
+        </span>
+      </div>
+      <Stepper
+        value={value}
+        label={`${item.label} (${quantityLabel(1, item.unit)})`}
+        onChange={onChange}
+      />
+    </div>
+  )
 }
 
 export function FeeCalculator() {
@@ -45,6 +80,12 @@ export function FeeCalculator() {
   const stream = category?.streams.find((s) => s.id === streamId) ?? null
   const quote = category && stream ? buildQuote(category, stream, input) : null
 
+  // Cards that don't apply to a category are left out, so number the rest in order.
+  const hasIntake = Boolean(category?.intake.length)
+  const hasPost = Boolean(category?.post.length)
+  const stepPost = hasIntake ? 4 : 3
+  const stepExpedite = stepPost + (hasPost ? 1 : 0)
+
   const update = (patch: Partial<QuoteInput>) => setInput((prev) => ({ ...prev, ...patch }))
 
   // Picking a different category or service starts the price choices again.
@@ -55,7 +96,8 @@ export function FeeCalculator() {
   }
   function pickStream(id: string) {
     setStreamId(id)
-    setInput((prev) => ({ ...EMPTY_INPUT, refusal: prev.refusal }))
+    // Complexities, expedite and discount belong to the whole quote, so they stay.
+    setInput((prev) => ({ ...prev, tierIdx: 0, childCount: 1, extras: {} }))
   }
 
   return (
@@ -119,7 +161,7 @@ export function FeeCalculator() {
             <span className="fc-step">2</span>Service
           </h2>
 
-          {/* <label className="fc-field">
+          <label className="fc-field">
             <span className="fc-label">Service category</span>
             <select value={categoryKey} onChange={(e) => pickCategory(e.target.value)}>
               <option value="">Select a category&hellip;</option>
@@ -129,7 +171,7 @@ export function FeeCalculator() {
                 </option>
               ))}
             </select>
-          </label> */}
+          </label>
           {category?.catNote && <div className="fc-note fc-note-info">{category.catNote}</div>}
 
           {category && (
@@ -222,26 +264,12 @@ export function FeeCalculator() {
             <>
               <div className="fc-subhead">Add-ons</div>
               {stream.extras.map((extra) => (
-                <div key={extra.id} className="fc-addon">
-                  <div className="fc-addon-text">
-                    {extra.label}
-                    <span className="fc-addon-price">
-                      {extra.startingAt && 'starting at '}
-                      {formatMoney(extra.fee)} CAD{extra.unit && ` per ${extra.unit}`}
-                      {extra.noDiscountNote && (
-                        <>
-                          {' '}
-                          &middot; <span className="fc-warn">no discount</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <Stepper
-                    value={input.extras[extra.id] ?? 0}
-                    label={`${extra.label} (${quantityLabel(1, extra.unit)})`}
-                    onChange={(n) => update({ extras: { ...input.extras, [extra.id]: n } })}
-                  />
-                </div>
+                <AddOnRow
+                  key={extra.id}
+                  item={extra}
+                  value={input.extras[extra.id] ?? 0}
+                  onChange={(n) => update({ extras: { ...input.extras, [extra.id]: n } })}
+                />
               ))}
             </>
           )}
@@ -255,14 +283,121 @@ export function FeeCalculator() {
             </div>
           )}
         </section>
+
+        {stream && category && category.intake.length > 0 && (
+          <section className="fc-card">
+            <h2>
+              <span className="fc-step">3</span>Complexity
+            </h2>
+            <div className="fc-note fc-note-info">
+              Extra charges for complications known at intake. Leave at 0 if none apply.
+            </div>
+            {category.intake.map((item) => (
+              <AddOnRow
+                key={item.id}
+                item={item}
+                value={input.intake[item.id] ?? 0}
+                onChange={(n) => update({ intake: { ...input.intake, [item.id]: n } })}
+              />
+            ))}
+          </section>
+        )}
+
+        {stream && category && category.post.length > 0 && (
+          <section className="fc-card">
+            <h2>
+              <span className="fc-step">{stepPost}</span>If it arises later
+            </h2>
+            <div className="fc-note fc-note-info">
+              Charged only if the situation comes up after the file starts. Shown on the quote
+              separately and not added to the total.
+            </div>
+            {category.post.map((item) => (
+              <AddOnRow
+                key={item.id}
+                item={item}
+                value={input.post[item.id] ?? 0}
+                onChange={(n) => update({ post: { ...input.post, [item.id]: n } })}
+              />
+            ))}
+          </section>
+        )}
+
+        {stream && (
+          <section className="fc-card">
+            <h2>
+              <span className="fc-step">{stepExpedite}</span>Expedited processing
+            </h2>
+            <div className="fc-radios">
+              {EXPEDITE_OPTIONS.map((option) => (
+                <label key={option.fee} className={input.expedite === option.fee ? 'fc-on' : ''}>
+                  <input
+                    type="radio"
+                    name="expedite"
+                    checked={input.expedite === option.fee}
+                    onChange={() => update({ expedite: option.fee })}
+                  />
+                  <span>
+                    <b>{option.label}</b>
+                    {option.fee > 0 ? ` · +${formatMoney(option.fee)} CAD` : ' — standard timeline'}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {stream && category && !category.noDiscount && (
+          <section className="fc-card">
+            <h2>
+              <span className="fc-step">{stepExpedite + 1}</span>Discount
+            </h2>
+            <div className="fc-radios">
+              {DISCOUNT_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className={input.discount === option.value ? 'fc-on' : ''}
+                >
+                  <input
+                    type="radio"
+                    name="discount"
+                    checked={input.discount === option.value}
+                    onChange={() => update({ discount: option.value })}
+                  />
+                  <span>
+                    <b>{option.label}</b>
+                    {option.desc && <span className="fc-radio-desc">{option.desc}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+            {input.discount === 'consult' && (
+              <label className="fc-field fc-consult">
+                <span className="fc-label">Consultation amount to deduct (CAD)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={25}
+                  value={input.consultAmount || ''}
+                  placeholder="0"
+                  onChange={(e) => update({ consultAmount: Number(e.target.value) || 0 })}
+                />
+              </label>
+            )}
+            <div className="fc-note">
+              One discount per client. A percentage discount can&rsquo;t be combined with a
+              consultation deduction. Discounts only reduce fees marked as discountable.
+            </div>
+          </section>
+        )}
       </div>
 
-      {/* <aside className="fc-quote">
+      <aside className="fc-quote">
         <LiveQuote serviceName={stream?.name} quote={quote} />
         <div className="fc-contact">
           <b>infoplacecanada.ca</b> &nbsp;|&nbsp; (519) 900-0199 &nbsp;|&nbsp; ask@InfoPlaceCanada.ca
         </div>
-      </aside> */}
+      </aside>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import type { OwnerField } from '@/lib/dashboard/assistants'
 import { ATTENTION_STAGES, PIPELINE_STAGE_ORDER } from '@/lib/dashboard/stages'
 
 type Matter = {
@@ -107,7 +108,15 @@ function StageGroups({ matters }: { matters: Matter[] }) {
   )
 }
 
-export function StaffCaseloadBoard({ matters, staff }: { matters: Matter[]; staff: string[] }) {
+export function StaffCaseloadBoard({
+  matters,
+  staff,
+  by = 'responsible_attorney',
+}: {
+  matters: Matter[]
+  staff: string[]
+  by?: OwnerField
+}) {
   const [selected, setSelected] = useState<string | null>(null)
   const [month, setMonth] = useState<string>('all')
   const [dateMode, setDateMode] = useState<DateMode>('opened')
@@ -115,7 +124,7 @@ export function StaffCaseloadBoard({ matters, staff }: { matters: Matter[]; staf
 
   const rows = staff.map((name) => ({
     name,
-    matters: matters.filter((m) => (m.responsible_attorney ?? 'Unassigned') === name),
+    matters: matters.filter((m) => (m[by] ?? 'Unassigned') === name),
   }))
 
   const activeRow = rows.find((r) => r.name === selected)

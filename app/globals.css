@@ -1872,3 +1872,24 @@ a.link-btn {
 .fc-contact b {
   color: var(--red);
 }
+.fc-sect {
+  margin-top: 6px;
+  padding-top: 8px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.fc-line-disc .fc-line-text,
+.fc-line-disc .fc-line-amount {
+  color: var(--good);
+}
+.fc-cond {
+  padding: 4px 20px 12px;
+  background: #fff;
+  border-top: 1px solid var(--border-strong);
+}
+.fc-consult {
+  margin-top: 12px;
+}

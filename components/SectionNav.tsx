@@ -14,10 +14,20 @@ export const DASHBOARD_SECTIONS = [
 ]
 
 // ADR / PFL only has a section when someone has one, so its link only shows then.
-export function SectionNav({ hasAdr = false }: { hasAdr?: boolean }) {
-  const sections = hasAdr
-    ? [DASHBOARD_SECTIONS[0], { id: 'adr', label: 'ADR / PFL' }, ...DASHBOARD_SECTIONS.slice(1)]
-    : DASHBOARD_SECTIONS
+// Assistants only have one on the team dashboard.
+export function SectionNav({
+  hasAdr = false,
+  hasAssistants = false,
+}: {
+  hasAdr?: boolean
+  hasAssistants?: boolean
+}) {
+  const sections = [
+    DASHBOARD_SECTIONS[0],
+    ...(hasAssistants ? [{ id: 'assistants', label: 'Assistants' }] : []),
+    ...(hasAdr ? [{ id: 'adr', label: 'ADR / PFL' }] : []),
+    ...DASHBOARD_SECTIONS.slice(1),
+  ]
   return (
     <nav className="jump-nav" aria-label="Jump to section">
       {sections.map((s) => (

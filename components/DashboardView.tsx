@@ -32,6 +32,7 @@ import {
   stageSegments,
 } from '@/lib/dashboard/stages'
 import { SEGMENT_META, inSegment, type Segment } from '@/lib/dashboard/segments'
+import { ASSISTANTS, isAssistant, ownerFieldFor } from '@/lib/dashboard/assistants'
 
 type Matter = {
   id: number
@@ -111,8 +112,10 @@ async function fetchSubmissions(
   return { data: all, error: null }
 }
 
-// `lead` narrows the whole page to one consultant's cases (their own page, or
-// an admin/staff preview of it). Without it this is a team dashboard.
+// `lead` narrows the whole page to one person's cases (their own page, or an
+// admin/staff preview of it). Without it this is a team dashboard. A consultant's
+// cases are the ones where they're Responsible Attorney; an assistant's, where
+// they're Responsible Staff (`by`, taken from the name).
 export async function DashboardView({
   segment = 'immigration',
   lead,
@@ -120,6 +123,8 @@ export async function DashboardView({
   segment?: Segment
   lead?: string
 }) {
+  const by = ownerFieldFor(lead)
+  const isAssistantPage = by === 'responsible_staff'
   // proxy.ts already turned away anyone not signed in, so reaching here
   // with no user means the account has no role assigned yet.
   const user = await getCurrentUser()
@@ -136,7 +141,9 @@ export async function DashboardView({
   const firstName = lead?.split(' ')[0]
   const meta = lead
     ? {
-        title: ownCasesOnly ? 'My caseload' : `${lead} — consultant view`,
+        title: ownCasesOnly
+          ? 'My caseload'
+          : `${lead} — ${isAssistantPage ? 'assistant' : 'consultant'} view`,
         sub: ownCasesOnly
           ? `InfoPlace Canada · ${lead}`
           : `What ${firstName} sees when they sign in`,
@@ -144,8 +151,11 @@ export async function DashboardView({
     : SEGMENT_META[segment]
   const canSync = can(user.role, 'sync')
   const canExport = can(user.role, 'export')
-  const inScope = (m: { practice_area: string | null; responsible_attorney: string | null }) =>
-    lead ? m.responsible_attorney === lead : inSegment(m.practice_area, segment)
+  const inScope = (m: {
+    practice_area: string | null
+    responsible_attorney: string | null
+    responsible_staff: string | null
+  }) => (lead ? m[by] === lead : inSegment(m.practice_area, segment))
 
   const months = lastMonths(12)
   const rangeStart = `${months[months.length - 1].key}-01`
@@ -178,6 +188,11 @@ export async function DashboardView({
   // and forget to move the stage off Document Finalization.
   const submissions = submissionsResult.data.filter(inScope)
   const adrCount = matters.filter((m) => m.matter_stage === ADR_STAGE).length
+  // Only on the team dashboard: the assistants' caseloads side by side.
+  const showAssistants = !lead && segment === 'immigration'
+  const assistantMatters = showAssistants
+    ? matters.filter((m) => isAssistant(m.responsible_staff))
+    : []
 
   const pipeline = PIPELINE_STAGE_ORDER.map((stage, i) => ({
     label: stage,
@@ -196,8 +211,7 @@ export async function DashboardView({
     pipeline.push({ label: 'Other / no stage', count: otherStageCount, color: '#b6aca6' })
   }
 
-  const byLeadConsultant = groupCount(matters, (m) => m.responsible_attorney)
-  const byCaseOfficer = groupCount(matters, (m) => m.responsible_staff)
+  const byLeadConsultant = groupCount(matters, (m) => m[by])
   const byCaseType = groupCount(matters, (m) => m.practice_area)
 
   const stagesInUse = new Set(matters.map((m) => m.matter_stage).filter(Boolean))
@@ -269,7 +283,7 @@ export async function DashboardView({
 
       <KpiRow kpis={kpis} />
 
-      <SectionNav hasAdr={adrCount > 0} />
+      <SectionNav hasAdr={adrCount > 0} hasAssistants={showAssistants} />
 
       {/* defaultOpen is what a person sees until they fold or open a panel
           themselves; after that their own choice is remembered in their browser. */}
@@ -285,9 +299,31 @@ export async function DashboardView({
       >
         <ConsultantPipelines
           matters={matters}
+          by={by}
           viewBase={!lead && !ownCasesOnly ? '/dashboard/consultant' : undefined}
         />
       </CollapsiblePanel>
+
+      {showAssistants && (
+        <CollapsiblePanel
+          id="assistants"
+          title="Assistant caseloads"
+          desc={
+            <>
+              Matters each assistant is Responsible Staff on &mdash; the same view as the
+              consultants above
+            </>
+          }
+        >
+          <ConsultantPipelines
+            matters={assistantMatters}
+            by="responsible_staff"
+            viewBase="/dashboard/assistant"
+            cardsShown={ASSISTANTS.length}
+            firmTotal={matters.length}
+          />
+        </CollapsiblePanel>
+      )}
 
       {adrCount > 0 && (
         <CollapsiblePanel
@@ -331,13 +367,17 @@ export async function DashboardView({
         desc={<>Current active matters per person, by stage &mdash; click a name to expand</>}
         defaultOpen={false}
       >
-        <StaffCaseloadBoard matters={matters} staff={byLeadConsultant.map((o) => o.label)} />
+        <StaffCaseloadBoard
+          matters={matters}
+          staff={byLeadConsultant.map((o) => o.label)}
+          by={by}
+        />
       </CollapsiblePanel>
 
       <CollapsiblePanel
         id="monthly"
         title="Monthly performance by team member"
-        desc="Matters and applications submitted in the selected month, by responsible attorney"
+        desc={`Matters and applications submitted in the selected month, by ${isAssistantPage ? 'responsible staff' : 'responsible attorney'}`}
         defaultOpen={false}
       >
         <MonthlyPerformance
@@ -346,6 +386,7 @@ export async function DashboardView({
           submissions={monthlySubmissions}
           exportName={`submitted-matters-${lead ? lead.toLowerCase().replace(/[^a-z0-9]+/g, '-') : segment}`}
           canExport={canExport}
+          by={by}
         />
         <div className="count-note">
           Counted by each matter&rsquo;s Submission Date. History only includes matters currently
