@@ -31,7 +31,8 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  if (!user && pathname !== '/login') {
+  // /auth/callback is where Google sends people back before they have a session.
+  if (!user && pathname !== '/login' && pathname !== '/auth/callback') {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'Not signed in' }, { status: 401 })
     }
