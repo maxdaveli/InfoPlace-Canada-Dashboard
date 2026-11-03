@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { CATEGORIES, type AddOn } from '@/lib/fee-calculator/pricing'
+import { downloadQuotePdf } from '@/lib/fee-calculator/pdf'
 import {
   buildQuote,
   DISCOUNT_OPTIONS,
@@ -64,7 +65,7 @@ function AddOnRow({
 }
 
 export function FeeCalculator() {
-  // Who the quote is for. These go on the client PDF (part 3).
+  // Who the quote is for. These go on the client PDF.
   const [clientName, setClientName] = useState('')
   const [fileRef, setFileRef] = useState('')
   const [preparedBy, setPreparedBy] = useState('')
@@ -76,6 +77,12 @@ export function FeeCalculator() {
   const [streamId, setStreamId] = useState('')
   const [input, setInput] = useState<QuoteInput>(EMPTY_INPUT)
 
+  // What goes on the client's copy: everything the service includes is ticked
+  // unless staff untick it, so only the unticked ones are remembered.
+  const [unticked, setUnticked] = useState<string[]>([])
+  const [clientNote, setClientNote] = useState('')
+  const [pdfState, setPdfState] = useState<'idle' | 'working' | 'failed'>('idle')
+
   const category = categoryKey ? CATEGORIES[categoryKey] : null
   const stream = category?.streams.find((s) => s.id === streamId) ?? null
   const quote = category && stream ? buildQuote(category, stream, input) : null
@@ -85,6 +92,8 @@ export function FeeCalculator() {
   const hasPost = Boolean(category?.post.length)
   const stepPost = hasIntake ? 4 : 3
   const stepExpedite = stepPost + (hasPost ? 1 : 0)
+  const stepDiscount = stepExpedite + 1
+  const stepClient = stepDiscount + (category?.noDiscount ? 0 : 1)
 
   const update = (patch: Partial<QuoteInput>) => setInput((prev) => ({ ...prev, ...patch }))
 
@@ -93,11 +102,39 @@ export function FeeCalculator() {
     setCategoryKey(key)
     setStreamId('')
     setInput(EMPTY_INPUT)
+    setUnticked([])
   }
   function pickStream(id: string) {
     setStreamId(id)
     // Complexities, expedite and discount belong to the whole quote, so they stay.
     setInput((prev) => ({ ...prev, tierIdx: 0, childCount: 1, extras: {} }))
+    setUnticked([])
+  }
+
+  function toggleIncluded(item: string) {
+    setUnticked((prev) => (prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item]))
+  }
+
+  async function downloadPdf() {
+    if (!category || !stream || !quote) return
+    setPdfState('working')
+    try {
+      await downloadQuotePdf({
+        clientName,
+        fileRef,
+        preparedBy: preparedBy === OTHER ? preparedByOther : preparedBy,
+        date: quoteDate,
+        categoryName: category.name,
+        categoryNote: category.catNote,
+        serviceName: stream.name,
+        included: stream.incl.filter((item) => !unticked.includes(item)),
+        clientNote,
+        quote,
+      })
+      setPdfState('idle')
+    } catch {
+      setPdfState('failed')
+    }
   }
 
   return (
@@ -350,7 +387,7 @@ export function FeeCalculator() {
         {stream && category && !category.noDiscount && (
           <section className="fc-card">
             <h2>
-              <span className="fc-step">{stepExpedite + 1}</span>Discount
+              <span className="fc-step">{stepDiscount}</span>Discount
             </h2>
             <div className="fc-radios">
               {DISCOUNT_OPTIONS.map((option) => (
@@ -390,10 +427,57 @@ export function FeeCalculator() {
             </div>
           </section>
         )}
+
+        {stream && (
+          <section className="fc-card">
+            <h2>
+              <span className="fc-step">{stepClient}</span>For the client&rsquo;s copy
+            </h2>
+            <div className="fc-subhead">What&rsquo;s included</div>
+            <div className="fc-note fc-note-info">
+              Printed on the PDF. Untick anything that doesn&rsquo;t apply to this client.
+            </div>
+            <div className="fc-checks">
+              {stream.incl.map((item) => (
+                <label key={item}>
+                  <input
+                    type="checkbox"
+                    checked={!unticked.includes(item)}
+                    onChange={() => toggleIncluded(item)}
+                  />
+                  <span>{item}</span>
+                </label>
+              ))}
+            </div>
+            <label className="fc-field fc-clientnote">
+              <span className="fc-label">Note to the client (optional)</span>
+              <textarea
+                value={clientNote}
+                rows={4}
+                maxLength={1500}
+                placeholder="e.g. This quote is valid for 30 days. We'll book your document review once the retainer is received."
+                onChange={(e) => setClientNote(e.target.value)}
+              />
+            </label>
+          </section>
+        )}
       </div>
 
       <aside className="fc-quote">
         <LiveQuote serviceName={stream?.name} quote={quote} />
+        <button
+          type="button"
+          className="fc-pdf-btn"
+          disabled={!quote || pdfState === 'working'}
+          onClick={downloadPdf}
+        >
+          {pdfState === 'working' ? 'Making the PDF…' : 'Download client quote (PDF)'}
+        </button>
+        {pdfState === 'failed' && (
+          <div className="fc-pdf-error" role="alert">
+            The PDF couldn&rsquo;t be made. Try again.
+          </div>
+        )}
         <div className="fc-contact">
           <b>infoplacecanada.ca</b> &nbsp;|&nbsp; (519) 900-0199 &nbsp;|&nbsp; ask@InfoPlaceCanada.ca
         </div>

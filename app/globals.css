@@ -1893,6 +1893,73 @@ a.link-btn {
 .fc-consult {
   margin-top: 12px;
 }
+.fc-checks {
+  margin-bottom: 14px;
+}
+.fc-checks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 0.82rem;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.fc-checks input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--red);
+}
+.fc-clientnote {
+  margin-bottom: 0;
+}
+.fc-clientnote textarea {
+  width: 100%;
+  padding: 11px 12px;
+  background: #fff;
+  color: var(--ink);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.fc-clientnote textarea:focus {
+  border-color: var(--red);
+}
+.fc-pdf-btn {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: var(--red);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.fc-pdf-btn:hover:not(:disabled) {
+  background: var(--accent-600);
+}
+.fc-pdf-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.fc-pdf-error {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--critical);
+}
 .login-or {
   display: flex;
   align-items: center;
