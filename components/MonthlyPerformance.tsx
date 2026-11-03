@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import type { OwnerField } from '@/lib/dashboard/assistants'
+import { SyncAllMattersButton } from '@/components/SyncAllMattersButton'
 
 type MonthCol = { key: string; label: string }
 
@@ -40,6 +41,7 @@ export function MonthlyPerformance({
   submissions,
   exportName,
   canExport,
+  canSync,
   by = 'responsible_attorney',
 }: {
   months: MonthCol[]
@@ -47,6 +49,7 @@ export function MonthlyPerformance({
   submissions: Submission[]
   exportName: string
   canExport: boolean
+  canSync: boolean
   by?: OwnerField
 }) {
   const ownerLabel = by === 'responsible_staff' ? 'Responsible Staff' : 'Responsible Attorney'
@@ -156,6 +159,7 @@ export function MonthlyPerformance({
           ))}
           <option value={ALL}>All 12 months</option>
         </select>
+        {canSync && <SyncAllMattersButton />}
         {canExport && (
           <button onClick={exportCsv} disabled={inPeriod.length === 0} className="cp-btn">
             Export {periodLabel} (CSV, opens in Excel)

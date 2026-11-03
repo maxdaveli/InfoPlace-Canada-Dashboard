@@ -386,12 +386,14 @@ export async function DashboardView({
           submissions={monthlySubmissions}
           exportName={`submitted-matters-${lead ? lead.toLowerCase().replace(/[^a-z0-9]+/g, '-') : segment}`}
           canExport={canExport}
+          canSync={canSync}
           by={by}
         />
         <div className="count-note">
           Counted by each matter&rsquo;s Submission Date. History only includes matters currently
           in the system that have a Submission Date filled in, so older months can be lower than
-          what was really submitted.
+          what was really submitted. Sync all matters reads every open, pending and closed matter
+          from Clio, so submission dates added after a matter closed are picked up.
         </div>
       </CollapsiblePanel>
 
