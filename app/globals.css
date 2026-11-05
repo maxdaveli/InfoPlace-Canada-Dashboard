@@ -1059,7 +1059,7 @@ td.num {
 /* Column chart — one hue, value on the cap, square at the baseline */
 .cp-chart {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 2px;
 }
 .cp-col {

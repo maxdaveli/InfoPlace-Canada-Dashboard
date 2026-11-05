@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
+  APPLICATION_SHARED_STAGE,
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
   PRE_SUBMISSION_STAGES,
@@ -205,6 +206,7 @@ export async function consultantWorkload(segment: SegmentChoice) {
       documentGathering: stage(ms, ['DOCUMENT GATHERING']),
       documentReview: stage(ms, ['DOCUMENT REVIEW']),
       documentFinalization: stage(ms, ['DOCUMENT FINALIZATION']),
+      applicationShared: stage(ms, [APPLICATION_SHARED_STAGE]),
       submittedOrLater: stage(ms, submissionStages),
       otherOrNoStage: ms.filter(isOtherStage).length,
       onHold: stage(ms, ['ON HOLD']),

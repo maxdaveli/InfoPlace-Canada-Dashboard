@@ -7,7 +7,7 @@ import type { Role } from './permissions'
 export function accessRole(appMetadata: Record<string, unknown> | undefined): Role | null {
   const role = appMetadata?.role
   const clioName = appMetadata?.clio_name
-  if (role === 'admin') return role
+  if (role === 'admin' || role === 'finance') return role
   if (role === 'staff' && typeof clioName === 'string' && clioName.trim() !== '') return role
   return null
 }

@@ -28,7 +28,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const role = user.app_metadata?.role
   const base = { id: user.id, email: user.email ?? '' }
 
-  if (role === 'admin') return { ...base, role, clioName: null }
+  if (role === 'admin' || role === 'finance') return { ...base, role, clioName: null }
   if (role === 'staff') {
     const name = user.app_metadata?.clio_name
     if (typeof name !== 'string' || !name.trim()) return null

@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createSessionClient } from '@/lib/supabase/server'
 import { getCurrentUser } from '@/lib/auth/session'
-import { can, dashboardPathFor } from '@/lib/auth/permissions'
+import { can, dashboardPathFor, homePathFor } from '@/lib/auth/permissions'
 import { MattersTable } from '@/components/MattersTable'
 import { SyncButton } from '@/components/SyncButton'
 import { BarList } from '@/components/BarList'
@@ -33,6 +33,7 @@ import {
 } from '@/lib/dashboard/stages'
 import { SEGMENT_META, inSegment, type Segment } from '@/lib/dashboard/segments'
 import { ASSISTANTS, isAssistant, ownerFieldFor } from '@/lib/dashboard/assistants'
+import { fetchSubmissions, lastMonths } from '@/lib/dashboard/submissions'
 
 type Matter = {
   id: number
@@ -74,44 +75,6 @@ function groupCount<T>(
     .sort((a, b) => b.count - a.count)
 }
 
-// Newest first. Keys are built from local date parts (not toISOString) so a
-// timezone offset can't shift a month boundary.
-function lastMonths(count: number): { key: string; label: string }[] {
-  const now = new Date()
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    return {
-      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-      label: d.toLocaleString('en-US', { month: 'short', year: 'numeric' }),
-    }
-  })
-}
-
-type SubmissionRow = Omit<Submission, 'submission_date'> & { submission_date: string | null }
-
-// Paged because Supabase returns at most 1000 rows per request.
-async function fetchSubmissions(
-  supabase: Awaited<ReturnType<typeof createSessionClient>>,
-  fromDate: string
-): Promise<{ data: SubmissionRow[]; error: string | null }> {
-  const all: SubmissionRow[] = []
-  const pageSize = 1000
-  for (let page = 0; ; page++) {
-    const { data, error } = await supabase
-      .from('matters')
-      .select(
-        'id, display_number, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, submission_date'
-      )
-      .gte('submission_date', fromDate)
-      .order('id')
-      .range(page * pageSize, page * pageSize + pageSize - 1)
-    if (error) return { data: [], error: error.message }
-    all.push(...((data ?? []) as SubmissionRow[]))
-    if ((data ?? []).length < pageSize) break
-  }
-  return { data: all, error: null }
-}
-
 // `lead` narrows the whole page to one person's cases (their own page, or an
 // admin/staff preview of it). Without it this is a team dashboard. A consultant's
 // cases are the ones where they're Responsible Attorney; an assistant's, where
@@ -129,6 +92,9 @@ export async function DashboardView({
   // with no user means the account has no role assigned yet.
   const user = await getCurrentUser()
   if (!user) redirect('/login?error=no-access')
+
+  // Finance only has the monthly submissions report, never the case lists.
+  if (user.role === 'finance') redirect(homePathFor(user.role))
 
   // Staff only ever see their own cases: the team dashboards, and anyone
   // else's page, send them back to their own.

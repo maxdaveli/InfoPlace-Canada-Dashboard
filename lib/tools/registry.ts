@@ -31,6 +31,14 @@ export const TOOLS: Tool[] = [
     roles: ['admin', 'staff'],
     href: () => '/tools/fee-calculator',
   },
+  {
+    id: 'monthly-submissions',
+    title: 'Monthly Submissions',
+    description:
+      'Matters and applications submitted each month, by consultant, for payroll and finance. Download as CSV.',
+    roles: ['admin', 'finance'],
+    href: () => '/tools/monthly-submissions',
+  },
 ]
 
 export function toolsFor(role: Role): Tool[] {

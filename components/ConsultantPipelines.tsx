@@ -7,6 +7,7 @@ import { daysUntil, deadlineChipClass, formatDate, relativeLabel } from '@/lib/d
 import type { OwnerField } from '@/lib/dashboard/assistants'
 import {
   ADR_STAGE,
+  APPLICATION_SHARED_STAGE,
   ATTENTION_STAGES,
   PIPELINE_STAGE_ORDER,
   PRE_SUBMISSION_STAGES,
@@ -47,7 +48,7 @@ export type MattersPresetDetail = { label: string; ids: number[] }
 // where prep work sits, not which IRCC follow-up a matter is waiting on. ADR /
 // PFL matters count here too (they have been submitted), and also get their own
 // line on the card, because IRCC is waiting on us by a deadline.
-// `short` is the axis label, kept brief so six bars fit across a narrow card;
+// `short` is the axis label, kept brief so seven bars fit across a narrow card;
 // `label` is the full name used in tooltips and the detail list.
 const COLUMNS = [
   { key: 'onboarding', label: 'Onboarding', short: 'Onboard', stages: ['ONBOARDING'] },
@@ -58,6 +59,12 @@ const COLUMNS = [
     label: 'Finalization',
     short: 'Finalize',
     stages: ['DOCUMENT FINALIZATION'],
+  },
+  {
+    key: 'shared',
+    label: 'Application Shared',
+    short: 'Shared',
+    stages: [APPLICATION_SHARED_STAGE],
   },
   {
     key: 'submission',

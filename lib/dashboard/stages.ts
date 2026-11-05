@@ -4,6 +4,10 @@
 // several ways ("ADR", "ADR- LETTER"), so normalizeStage folds them together.
 export const ADR_STAGE = 'ADR / PFL'
 
+// The stage between Document Finalization and Submitted (added in Clio in
+// November 2026). Still before submission, so it counts as not yet submitted.
+export const APPLICATION_SHARED_STAGE = 'APPLICATION SHARED'
+
 // Clio stage names come in inconsistent casing and spacing (e.g. "Onboarding"
 // vs "ONBOARDING"), so every stage is stored upper-cased and trimmed, and any
 // ADR / PFL spelling becomes ADR_STAGE.
@@ -22,6 +26,7 @@ export const PIPELINE_STAGE_ORDER = [
   'DOCUMENT GATHERING',
   'DOCUMENT REVIEW',
   'DOCUMENT FINALIZATION',
+  APPLICATION_SHARED_STAGE,
   'SUBMITTED',
   'BIOMETRIC REQUEST',
   'MEDICAL REQUEST',
@@ -135,6 +140,9 @@ export const STAGE_COLORS: { stage: string; color: string }[] = [
   ...CATEGORICAL_STAGE_ORDER.map((stage, i) => ({ stage, color: CATEGORICAL_PALETTE[i] })),
   ...ATTENTION_STAGES.map((stage) => ({ stage, color: STATUS_COLORS[stage] })),
   { stage: ADR_STAGE, color: STATUS_COLORS[ADR_STAGE] },
+  // A ninth stage, past the validated 8-hue palette: a brown, clear of every
+  // hue above and of the grey used for "Other".
+  { stage: APPLICATION_SHARED_STAGE, color: '#8c5a3c' },
 ]
 
 const OTHER_COLOR = '#c3c2b7'

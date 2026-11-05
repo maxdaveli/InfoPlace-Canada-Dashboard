@@ -64,7 +64,7 @@ const handler = createMcpHandler(
       {
         title: 'Not yet submitted',
         description:
-          'Matters still in preparation (Onboarding through Document Finalization) that have been open at least a given number of days, oldest first. Includes the IRCC deadline when one is recorded.',
+          'Matters still in preparation (Onboarding through Application Shared) that have been open at least a given number of days, oldest first. Includes the IRCC deadline when one is recorded.',
         inputSchema: z.object({
           min_days_open: z
             .number()

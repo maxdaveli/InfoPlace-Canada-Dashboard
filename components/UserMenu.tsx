@@ -1,7 +1,11 @@
 import { logout } from '@/app/login/actions'
 import type { Role } from '@/lib/auth/permissions'
 
-const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', staff: 'Staff' }
+const ROLE_LABEL: Record<Role, string> = {
+  admin: 'Admin',
+  staff: 'Staff',
+  finance: 'Finance',
+}
 
 export function UserMenu({ email, role }: { email: string; role: Role }) {
   return (
