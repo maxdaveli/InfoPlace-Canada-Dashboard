@@ -26,12 +26,18 @@ export const MATTER_FIELDS = [
 const APPLICANT_COUNT_FIELD = '# Of Applicants'
 const SUBMISSION_DATE_FIELD = 'Submission Date'
 const IRCC_DEADLINE_FIELD = 'IRCC Deadline'
+// Who held the consultation before the client signed up. The finance report
+// credits a conversion to this person once the matter is submitted, whoever
+// ends up submitting it.
+const CONSULTED_BY_FIELD = 'Who consulted with Client before sign up'
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 export type ClioMatter = {
   id: number
   display_number: string | null
   description: string | null
-  client: { name: string } | null
+  client: { id: number; name: string } | null
   responsible_attorney: { name: string } | null
   responsible_staff: { name: string } | null
   originating_attorney: { name: string } | null
@@ -46,10 +52,17 @@ export type ClioMatter = {
   custom_field_values: { field_name: string; value: unknown }[]
 }
 
-// "# Of Applicants" is a Clio picklist field — its stored value is the
-// picklist OPTION's internal id, not the number itself. Resolve that
-// mapping once per sync run, not per matter.
-export async function getApplicantCountOptionMap(accessToken: string): Promise<Map<number, number>> {
+// Picklist custom fields store the picklist OPTION's internal id, not the text
+// or number shown on screen. These maps turn the id back into what people see,
+// and are resolved once per sync run, not per matter.
+export type FieldOptions = {
+  // "# Of Applicants": option id -> the number
+  applicantCount: Map<number, number>
+  // "Who consulted with Client before sign up": option id -> the name
+  consultedBy: Map<number, string>
+}
+
+export async function getFieldOptionMaps(accessToken: string): Promise<FieldOptions> {
   const res = await clioFetch(
     'https://app.clio.com/api/v4/custom_fields.json?limit=200&fields=id,name,field_type,picklist_options{id,option}',
     accessToken
@@ -59,26 +72,46 @@ export async function getApplicantCountOptionMap(accessToken: string): Promise<M
     throw new Error(`Failed to fetch custom field definitions: ${await res.text()}`)
   }
 
-  const json = await res.json()
-  const field = json.data?.find(
-    (f: { name: string; picklist_options?: { id: number; option: string }[] }) =>
-      f.name === APPLICANT_COUNT_FIELD
-  )
+  type Definition = { name: string; picklist_options?: { id: number; option: string }[] }
+  const definitions: Definition[] = (await res.json()).data ?? []
 
-  const map = new Map<number, number>()
-  for (const opt of field?.picklist_options ?? []) {
+  const applicantCount = new Map<number, number>()
+  const applicantField = definitions.find((f) => f.name === APPLICANT_COUNT_FIELD)
+  for (const opt of applicantField?.picklist_options ?? []) {
     const n = parseInt(opt.option, 10)
-    if (!Number.isNaN(n)) map.set(opt.id, n)
+    if (!Number.isNaN(n)) applicantCount.set(opt.id, n)
   }
-  return map
+
+  const consultedBy = new Map<number, string>()
+  const consultedField = definitions.find((f) => sameName(f.name, CONSULTED_BY_FIELD))
+  for (const opt of consultedField?.picklist_options ?? []) consultedBy.set(opt.id, opt.option.trim())
+
+  return { applicantCount, consultedBy }
 }
 
-export function toMatterRow(m: ClioMatter, applicantCountOptions: Map<number, number>) {
+// The field's value comes back as plain text, a picklist option id, or a
+// person ({ name }), depending on how it was set up in Clio; read all three.
+function consultedByName(value: unknown, options: Map<number, string>): string | null {
+  let name: string | null = null
+  if (typeof value === 'string') name = value
+  else if (typeof value === 'number') name = options.get(value) ?? null
+  else if (value && typeof value === 'object' && 'name' in value) {
+    const inner = (value as { name: unknown }).name
+    if (typeof inner === 'string') name = inner
+  }
+  const trimmed = name?.trim()
+  return trimmed ? trimmed : null
+}
+
+export function toMatterRow(m: ClioMatter, options: FieldOptions) {
   const applicantField = m.custom_field_values?.find((f) => f.field_name === APPLICANT_COUNT_FIELD)
   const applicantCount =
     typeof applicantField?.value === 'number'
-      ? (applicantCountOptions.get(applicantField.value) ?? null)
+      ? (options.applicantCount.get(applicantField.value) ?? null)
       : null
+
+  const consultedField = m.custom_field_values?.find((f) => sameName(f.field_name, CONSULTED_BY_FIELD))
+  const consultedBy = consultedByName(consultedField?.value, options.consultedBy)
 
   // Plain date custom field — stored directly as an ISO date string,
   // no picklist option mapping needed (unlike applicant count).
@@ -95,6 +128,9 @@ export function toMatterRow(m: ClioMatter, applicantCountOptions: Map<number, nu
     id: m.id,
     display_number: m.display_number,
     description: m.description,
+    // The id, not just the name, so the same client can be matched across
+    // matters (two different clients can share a name).
+    client_id: m.client?.id ?? null,
     client_name: m.client?.name ?? null,
     responsible_attorney: m.responsible_attorney?.name ?? null,
     responsible_staff: m.responsible_staff?.name ?? null,
@@ -112,6 +148,7 @@ export function toMatterRow(m: ClioMatter, applicantCountOptions: Map<number, nu
     location: m.location,
     billable: m.billable,
     applicant_count: applicantCount,
+    consulted_by: consultedBy,
     submission_date: submissionDate,
     ircc_deadline: irccDeadline,
     synced_at: new Date().toISOString(),

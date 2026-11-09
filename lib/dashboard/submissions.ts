@@ -31,7 +31,7 @@ export async function fetchSubmissions(
     const { data, error } = await supabase
       .from('matters')
       .select(
-        'id, display_number, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, submission_date'
+        'id, display_number, client_id, client_name, practice_area, matter_stage, status, responsible_attorney, responsible_staff, applicant_count, consulted_by, submission_date'
       )
       .gte('submission_date', fromDate)
       .order('id')
@@ -41,4 +41,32 @@ export async function fetchSubmissions(
     if ((data ?? []).length < pageSize) break
   }
   return { data: all, error: null }
+}
+
+// The earliest matter each client had that was submitted, of any case type, by
+// Clio client id. A later PR matter for the same client is a client who already
+// had an application and turned into a PR one, which earns a reduced conversion
+// commission. Matter ids rise in the order matters are created, so a smaller id
+// is the earlier matter.
+export async function fetchFirstSubmittedMatterByClient(
+  supabase: SupabaseClient
+): Promise<{ data: Record<number, number>; error: string | null }> {
+  const first: Record<number, number> = {}
+  const pageSize = 1000
+  for (let page = 0; ; page++) {
+    const { data, error } = await supabase
+      .from('matters')
+      .select('id, client_id')
+      .not('submission_date', 'is', null)
+      .not('client_id', 'is', null)
+      .order('id')
+      .range(page * pageSize, page * pageSize + pageSize - 1)
+    if (error) return { data: {}, error: error.message }
+    for (const row of data ?? []) {
+      const clientId = row.client_id as number
+      if (first[clientId] === undefined || row.id < first[clientId]) first[clientId] = row.id
+    }
+    if ((data ?? []).length < pageSize) break
+  }
+  return { data: first, error: null }
 }

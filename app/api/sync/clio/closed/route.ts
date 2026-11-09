@@ -4,7 +4,7 @@ import { getValidClioAccessToken } from '@/lib/clio/token'
 import { withRetry } from '@/lib/clio/retry'
 import { clioFetch } from '@/lib/clio/request'
 import {
-  getApplicantCountOptionMap,
+  getFieldOptionMaps,
   MATTER_FIELDS,
   toMatterRow,
   type ClioMatter,
@@ -42,7 +42,7 @@ async function runClosedSync(startToken: string | null) {
   const startedAt = Date.now()
   const accessToken = await getValidClioAccessToken()
   const supabase = createAdminClient()
-  const applicantCountOptions = await getApplicantCountOptionMap(accessToken)
+  const fieldOptions = await getFieldOptionMaps(accessToken)
 
   const base = `https://app.clio.com/api/v4/matters.json?limit=200&status=closed&fields=${MATTER_FIELDS}`
   let token = startToken
@@ -61,7 +61,7 @@ async function runClosedSync(startToken: string | null) {
     }
 
     const json = await res.json()
-    const rows = (json.data as ClioMatter[]).map((m) => toMatterRow(m, applicantCountOptions))
+    const rows = (json.data as ClioMatter[]).map((m) => toMatterRow(m, fieldOptions))
 
     if (rows.length > 0) {
       // What we already held, to report how many gained a submission date.

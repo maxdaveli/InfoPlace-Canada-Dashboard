@@ -4,7 +4,7 @@ import { getValidClioAccessToken } from '@/lib/clio/token'
 import { withRetry } from '@/lib/clio/retry'
 import { clioFetch } from '@/lib/clio/request'
 import {
-  getApplicantCountOptionMap,
+  getFieldOptionMaps,
   MATTER_FIELDS,
   toMatterRow,
   type ClioMatter,
@@ -35,7 +35,7 @@ export async function GET() {
 async function runSync() {
   const accessToken = await getValidClioAccessToken()
   const supabase = createAdminClient()
-  const applicantCountOptions = await getApplicantCountOptionMap(accessToken)
+  const fieldOptions = await getFieldOptionMaps(accessToken)
 
   // Which matters were Open/Pending as of the last sync, so we can tell
   // afterward which ones disappeared from this run because they were closed
@@ -80,7 +80,7 @@ async function runSync() {
     const json = await res.json()
     const matters: ClioMatter[] = json.data
 
-    const rows = matters.map((m) => toMatterRow(m, applicantCountOptions))
+    const rows = matters.map((m) => toMatterRow(m, fieldOptions))
     for (const row of rows) syncedIds.add(row.id)
 
     try {

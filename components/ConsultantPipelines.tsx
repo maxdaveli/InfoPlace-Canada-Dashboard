@@ -97,7 +97,11 @@ function daysOpen(openDate: string | null): number | null {
   return Math.floor((Date.now() - new Date(openDate).getTime()) / (1000 * 60 * 60 * 24))
 }
 
+// The bucket for clicking the card's active total: every active matter.
+const ACTIVE = 'active'
+
 function bucketMatters(matters: Matter[], key: string): Matter[] {
+  if (key === ACTIVE) return matters
   if (key === 'other') {
     return matters.filter((m) => !m.matter_stage || !KNOWN_STAGES.has(m.matter_stage))
   }
@@ -115,6 +119,7 @@ function bucketMatters(matters: Matter[], key: string): Matter[] {
 }
 
 function bucketLabel(key: string): string {
+  if (key === ACTIVE) return 'All active matters'
   const column = COLUMNS.find((c) => c.key === key)
   if (column) return column.label
   if (key === 'adr') return ADR_STAGE
@@ -191,6 +196,9 @@ export function ConsultantPipelines({
   const [selected, setSelected] = useState<Selection | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [page, setPage] = useState(1)
+  // Narrow the open list by stage and by case type; "" means all.
+  const [stageFilter, setStageFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
   const isAssistants = by === 'responsible_staff'
 
   const leads = Array.from(
@@ -217,8 +225,22 @@ export function ConsultantPipelines({
   const isSubmission = selected?.bucket === 'submission'
   const isOther = selected?.bucket === 'other'
   const isAdr = selected?.bucket === 'adr'
+  const isActiveList = selected?.bucket === ACTIVE
+  const bucketRows = selectedLead ? bucketMatters(selectedLead.matters, selected.bucket) : []
+  // What the two filters can choose from: the stages and case types actually in this list.
+  const NO_STAGE = '__none'
+  const stageOptions = [...new Set(bucketRows.map((m) => m.matter_stage ?? NO_STAGE))].sort((a, b) =>
+    a === NO_STAGE ? 1 : b === NO_STAGE ? -1 : a.localeCompare(b)
+  )
+  const typeOptions = [...new Set(bucketRows.map((m) => m.practice_area ?? ''))].filter(Boolean).sort()
   const detail = selectedLead
-    ? bucketMatters(selectedLead.matters, selected.bucket).sort((a, b) => {
+    ? bucketRows
+        .filter(
+          (m) =>
+            (!stageFilter || (m.matter_stage ?? NO_STAGE) === stageFilter) &&
+            (!typeFilter || m.practice_area === typeFilter)
+        )
+        .sort((a, b) => {
         if (isAdr) {
           // Soonest deadline first; matters with no deadline set go last.
           const soon = (m: Matter) => (m.ircc_deadline ? daysUntil(m.ircc_deadline) : Infinity)
@@ -244,6 +266,8 @@ export function ConsultantPipelines({
   function toggle(lead: string, bucket: string) {
     setSelected((s) => (s?.lead === lead && s.bucket === bucket ? null : { lead, bucket }))
     setPage(1)
+    setStageFilter('')
+    setTypeFilter('')
   }
 
   function openInFullList() {
@@ -286,10 +310,17 @@ export function ConsultantPipelines({
                     </Link>
                   )}
                 </div>
-                <div className="cp-total">
-                  <div className="cp-total-num">{total}</div>
-                  <div className="cp-role">active</div>
-                </div>
+                <button
+                  className={`cp-total${selected?.lead === lead.name && selected.bucket === ACTIVE ? ' active' : ''}`}
+                  disabled={total === 0}
+                  onClick={() => toggle(lead.name, ACTIVE)}
+                  aria-pressed={selected?.lead === lead.name && selected.bucket === ACTIVE}
+                  aria-label={`${lead.name}, all ${total} active matters`}
+                  title="See all of their active matters"
+                >
+                  <span className="cp-total-num">{total}</span>
+                  <span className="cp-role">active</span>
+                </button>
               </div>
 
               <div className="cp-share">
@@ -429,8 +460,59 @@ export function ConsultantPipelines({
             </div>
           </div>
 
+          {(stageOptions.length > 1 || typeOptions.length > 1) && (
+            <div className="cp-filters">
+              <select
+                className="control-select"
+                value={stageFilter}
+                onChange={(e) => {
+                  setStageFilter(e.target.value)
+                  setPage(1)
+                }}
+                aria-label="Filter by matter stage"
+              >
+                <option value="">All matter stages</option>
+                {stageOptions.map((stage) => (
+                  <option key={stage} value={stage}>
+                    {stage === NO_STAGE ? 'No stage set' : stage}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="control-select"
+                value={typeFilter}
+                onChange={(e) => {
+                  setTypeFilter(e.target.value)
+                  setPage(1)
+                }}
+                aria-label="Filter by matter type"
+              >
+                <option value="">All matter types</option>
+                {typeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+              {(stageFilter || typeFilter) && (
+                <button
+                  className="cp-btn"
+                  onClick={() => {
+                    setStageFilter('')
+                    setTypeFilter('')
+                    setPage(1)
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+
           {detail.length === 0 ? (
-            <div className="att-empty">No matters here right now.</div>
+            <div className="att-empty">
+              {stageFilter || typeFilter ? 'No matters match these filters.' : 'No matters here right now.'}
+            </div>
           ) : (
             <div className="cp-detail-list">
               {pageRows.map((m) => {
@@ -450,7 +532,9 @@ export function ConsultantPipelines({
                         )}
                       </div>
                       <div className="cp-row-meta">
-                        {isOther && <>{m.matter_stage ?? 'No stage set'} &middot; </>}
+                        {(isOther || isActiveList) && (
+                          <>{m.matter_stage ?? 'No stage set'} &middot; </>
+                        )}
                         {m.practice_area ?? '—'}
                         {withStaff && <> &middot; w/ {withStaff}</>}
                         {m.applicant_count != null && m.applicant_count > 1 && (

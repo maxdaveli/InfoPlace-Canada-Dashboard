@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from 'react'
 import type { Submission } from '@/components/MonthlyPerformance'
+import { isConsultant, nameResolver } from '@/lib/dashboard/conversions'
 
 type Month = { key: string; label: string }
-type Measure = 'matters' | 'applications'
+type Measure = 'matters' | 'applications' | 'conversions'
 
 const MEASURES: { value: Measure; label: string }[] = [
   { value: 'matters', label: 'Matters submitted' },
   { value: 'applications', label: 'Applications submitted' },
+  { value: 'conversions', label: 'Conversions (consulted, then submitted)' },
 ]
 
 // One row per consultant, one column per month, so a month's figure for each
@@ -27,12 +29,18 @@ export function SubmissionsMatrix({
   const columns = useMemo(() => [...months].reverse(), [months])
 
   const { rows, columnTotals, grandTotal } = useMemo(() => {
+    // Conversions go to whoever held the consultation, not whoever submitted.
+    const resolve = nameResolver(
+      submissions.flatMap((s) => (s.responsible_attorney ? [s.responsible_attorney] : []))
+    )
     const byPerson = new Map<string, Map<string, number>>()
     for (const s of submissions) {
       const month = s.submission_date.slice(0, 7)
       if (!columns.some((c) => c.key === month)) continue
-      const person = s.responsible_attorney ?? 'Unassigned'
-      const value = measure === 'matters' ? 1 : (s.applicant_count ?? 0)
+      if (measure === 'conversions' && !isConsultant(s.consulted_by)) continue
+      const person =
+        measure === 'conversions' ? resolve(s.consulted_by ?? '') : (s.responsible_attorney ?? 'Unassigned')
+      const value = measure === 'applications' ? (s.applicant_count ?? 0) : 1
       const cells = byPerson.get(person) ?? new Map<string, number>()
       cells.set(month, (cells.get(month) ?? 0) + value)
       byPerson.set(person, cells)
@@ -73,7 +81,11 @@ export function SubmissionsMatrix({
       </div>
 
       {rows.length === 0 ? (
-        <div className="att-empty">Nothing submitted in the last 12 months.</div>
+        <div className="att-empty">
+          {measure === 'conversions'
+            ? 'No conversions recorded. A matter shows here once it is submitted and "Who consulted with Client before sign up" is filled in on it in Clio.'
+            : 'Nothing submitted in the last 12 months.'}
+        </div>
       ) : (
         <div className="table-wrap">
           <table>
