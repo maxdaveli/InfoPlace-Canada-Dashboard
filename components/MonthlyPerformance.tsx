@@ -10,7 +10,8 @@ type MonthCol = { key: string; label: string }
 export type Submission = {
   id: number
   display_number: string | null
-  client_id: number | null
+  // Clio: "Was PNP App completed with IPC". Yes means this PR matter pays half commission.
+  pnp_with_ipc: string | null
   client_name: string | null
   practice_area: string | null
   matter_stage: string | null

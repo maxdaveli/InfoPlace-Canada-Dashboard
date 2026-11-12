@@ -31,13 +31,21 @@ const IRCC_DEADLINE_FIELD = 'IRCC Deadline'
 // ends up submitting it.
 const CONSULTED_BY_FIELD = 'Who consulted with Client before sign up'
 
+// Whether a PNP application was completed with IPC. The finance report pays a
+// PR application at half commission when this says yes.
+const PNP_WITH_IPC_FIELD = 'Was PNP App completed with IPC ( if applicable)'
+
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+// For field names whose spacing and punctuation can't be trusted
+// ("IPC ( if applicable)"): compare letters and digits only.
+const looseName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+const sameFieldLoosely = (a: string, b: string) => looseName(a) === looseName(b)
 
 export type ClioMatter = {
   id: number
   display_number: string | null
   description: string | null
-  client: { id: number; name: string } | null
+  client: { name: string } | null
   responsible_attorney: { name: string } | null
   responsible_staff: { name: string } | null
   originating_attorney: { name: string } | null
@@ -60,6 +68,8 @@ export type FieldOptions = {
   applicantCount: Map<number, number>
   // "Who consulted with Client before sign up": option id -> the name
   consultedBy: Map<number, string>
+  // "Was PNP App completed with IPC": option id -> the answer (Yes / No ...)
+  pnpWithIpc: Map<number, string>
 }
 
 export async function getFieldOptionMaps(accessToken: string): Promise<FieldOptions> {
@@ -86,14 +96,20 @@ export async function getFieldOptionMaps(accessToken: string): Promise<FieldOpti
   const consultedField = definitions.find((f) => sameName(f.name, CONSULTED_BY_FIELD))
   for (const opt of consultedField?.picklist_options ?? []) consultedBy.set(opt.id, opt.option.trim())
 
-  return { applicantCount, consultedBy }
+  const pnpWithIpc = new Map<number, string>()
+  const pnpField = definitions.find((f) => sameFieldLoosely(f.name, PNP_WITH_IPC_FIELD))
+  for (const opt of pnpField?.picklist_options ?? []) pnpWithIpc.set(opt.id, opt.option.trim())
+
+  return { applicantCount, consultedBy, pnpWithIpc }
 }
 
-// The field's value comes back as plain text, a picklist option id, or a
-// person ({ name }), depending on how it was set up in Clio; read all three.
-function consultedByName(value: unknown, options: Map<number, string>): string | null {
+// A text-like custom field's value comes back as plain text, a picklist option
+// id, a yes/no tick, or a person ({ name }), depending on how it was set up in
+// Clio; read all of them as the text people see.
+function fieldText(value: unknown, options: Map<number, string>): string | null {
   let name: string | null = null
   if (typeof value === 'string') name = value
+  else if (typeof value === 'boolean') name = value ? 'Yes' : 'No'
   else if (typeof value === 'number') name = options.get(value) ?? null
   else if (value && typeof value === 'object' && 'name' in value) {
     const inner = (value as { name: unknown }).name
@@ -111,7 +127,10 @@ export function toMatterRow(m: ClioMatter, options: FieldOptions) {
       : null
 
   const consultedField = m.custom_field_values?.find((f) => sameName(f.field_name, CONSULTED_BY_FIELD))
-  const consultedBy = consultedByName(consultedField?.value, options.consultedBy)
+  const consultedBy = fieldText(consultedField?.value, options.consultedBy)
+
+  const pnpField = m.custom_field_values?.find((f) => sameFieldLoosely(f.field_name, PNP_WITH_IPC_FIELD))
+  const pnpWithIpc = fieldText(pnpField?.value, options.pnpWithIpc)
 
   // Plain date custom field — stored directly as an ISO date string,
   // no picklist option mapping needed (unlike applicant count).
@@ -128,9 +147,6 @@ export function toMatterRow(m: ClioMatter, options: FieldOptions) {
     id: m.id,
     display_number: m.display_number,
     description: m.description,
-    // The id, not just the name, so the same client can be matched across
-    // matters (two different clients can share a name).
-    client_id: m.client?.id ?? null,
     client_name: m.client?.name ?? null,
     responsible_attorney: m.responsible_attorney?.name ?? null,
     responsible_staff: m.responsible_staff?.name ?? null,
@@ -149,6 +165,7 @@ export function toMatterRow(m: ClioMatter, options: FieldOptions) {
     billable: m.billable,
     applicant_count: applicantCount,
     consulted_by: consultedBy,
+    pnp_with_ipc: pnpWithIpc,
     submission_date: submissionDate,
     ircc_deadline: irccDeadline,
     synced_at: new Date().toISOString(),

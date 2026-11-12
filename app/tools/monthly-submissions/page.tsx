@@ -6,11 +6,7 @@ import { SubmissionsMatrix } from '@/components/SubmissionsMatrix'
 import { inSegment, type Segment } from '@/lib/dashboard/segments'
 import { can } from '@/lib/auth/permissions'
 import { getCurrentUser } from '@/lib/auth/session'
-import {
-  fetchFirstSubmittedMatterByClient,
-  fetchSubmissions,
-  lastMonths,
-} from '@/lib/dashboard/submissions'
+import { fetchSubmissions, lastMonths } from '@/lib/dashboard/submissions'
 import { CommissionsPanel } from '@/components/CommissionsPanel'
 import { canOpenTool } from '@/lib/tools/registry'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -49,17 +45,13 @@ export default async function MonthlySubmissionsPage({
   // without giving the finance login any direct access to the matters table.
   // fetchSubmissions picks only the columns this report needs.
   const admin = createAdminClient()
-  const [result, earlier, latest] = await Promise.all([
+  const [result, latest] = await Promise.all([
     fetchSubmissions(admin, fetchFrom),
-    fetchFirstSubmittedMatterByClient(admin),
     admin.from('matters').select('synced_at').order('synced_at', { ascending: false }).limit(1),
   ])
 
   if (result.error) {
     return <div className="p-8 text-red-600">Failed to load submissions: {result.error}</div>
-  }
-  if (earlier.error) {
-    return <div className="p-8 text-red-600">Failed to load client history: {earlier.error}</div>
   }
 
   const allSubmitted = result.data.filter((s): s is Submission => s.submission_date !== null)
@@ -120,16 +112,15 @@ export default async function MonthlySubmissionsPage({
         >
           <CommissionsPanel
             matters={allSubmitted}
-            firstSubmittedByClient={earlier.data}
             years={years}
             canExport={can(user.role, 'export')}
           />
           <div className="count-note">
             Conversion commission goes to whoever consulted with the client before sign-up, by case
-            type and number of applicants. A PR matter for a client who already had an earlier
-            submitted application (any case type, such as a PNP) pays 50%. The submission bonus goes to the responsible attorney who submitted it
-            (single $50, couple $70, family $100), once they reach 5 submissions in the month or 15
-            in the quarter. Every matter is treated as full representation; review services are not
+            type and number of applicants. A PR application where &ldquo;Was PNP App completed
+            with IPC&rdquo; says yes in Clio pays 50%; otherwise it pays in full. The submission
+            bonus goes to the responsible attorney who submitted it (single $50, couple $70, family
+            $100), once they reach 5 submissions in the month or 15 in the quarter. Every matter is treated as full representation; review services are not
             yet paid at half. School admission has no commission rates, so it is not included.
           </div>
         </CollapsiblePanel>

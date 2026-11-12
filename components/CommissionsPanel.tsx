@@ -21,12 +21,10 @@ function csvEscape(value: string | number): string {
 // checked and downloaded.
 export function CommissionsPanel({
   matters,
-  firstSubmittedByClient,
   years,
   canExport,
 }: {
   matters: CommissionMatter[]
-  firstSubmittedByClient: Record<number, number>
   // Newest first.
   years: number[]
   canExport: boolean
@@ -35,8 +33,8 @@ export function CommissionsPanel({
   const [quarter, setQuarter] = useState<'all' | 1 | 2 | 3 | 4>('all')
 
   const { lines, people } = useMemo(
-    () => computeCommissions(matters, firstSubmittedByClient, year),
-    [matters, firstSubmittedByClient, year]
+    () => computeCommissions(matters, year),
+    [matters, year]
   )
 
   const quarterTotals = QUARTERS.map((q) =>
@@ -65,7 +63,6 @@ export function CommissionsPanel({
     .sort((a, b) => b[1] - a[1])
     .map(([type, n]) => `${type} (${n})`)
     .join(', ')
-  const notLinked = lines.filter((l) => l.conversionNote.startsWith('Client not linked')).length
 
   function exportCsv() {
     const header = [
@@ -125,13 +122,10 @@ export function CommissionsPanel({
         </select>
       </div>
 
-      {(noRate > 0 || notLinked > 0) && (
+      {noRate > 0 && (
         <div className="fc-note" style={{ marginBottom: 12 }}>
           <span>
-            {noRate > 0 &&
-              `${noRate} conversion${noRate === 1 ? '' : 's'} on a case type with no commission rate (counted as $0): ${noRateTypes}. `}
-            {notLinked > 0 &&
-              `${notLinked} PR matter${notLinked === 1 ? '' : 's'} not linked to a client yet, so the earlier-application check was skipped: run Sync all matters.`}
+            {`${noRate} conversion${noRate === 1 ? '' : 's'} on a case type with no commission rate (counted as $0): ${noRateTypes}.`}
           </span>
         </div>
       )}

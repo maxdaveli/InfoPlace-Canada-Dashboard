@@ -11,13 +11,14 @@ import { isConsultant, nameResolver } from '@/lib/dashboard/conversions'
 //  - Submission bonus: paid to the Responsible Attorney who submitted it, by
 //    the number of applicants (one, a couple, a family), once they reach 5
 //    submissions in the month or 15 in the quarter.
-//  - A client who already had an application (any earlier submitted matter, of
-//    any case type, such as a PNP) and then turns into a PR application: the PR
-//    matter pays 50% of the Economic PR conversion commission.
+//  - PNP completed with IPC: a PR application whose Clio field "Was PNP App
+//    completed with IPC" says yes pays 50% of the Economic PR conversion
+//    commission. Anything else (No, N/A, left empty) pays in full.
 
 export type CommissionMatter = {
   id: number
-  client_id: number | null
+  // Clio: "Was PNP App completed with IPC". Yes means this PR matter pays half commission.
+  pnp_with_ipc: string | null
   client_name: string | null
   display_number: string | null
   practice_area: string | null
@@ -66,6 +67,12 @@ function submissionBonus(applicants: number): number {
   return applicants > 2 ? 100 : applicants === 2 ? 70 : 50
 }
 
+// The Clio answer is a dropdown or tick; "Yes" (any case, or true) is the only
+// answer that halves the commission.
+function isYes(answer: string | null): boolean {
+  return /^(yes|y|true)\b/i.test(answer?.trim() ?? '')
+}
+
 const MIN_PER_MONTH = 5
 const MIN_PER_QUARTER = 15
 
@@ -91,8 +98,6 @@ export function quarterOf(isoDate: string): 1 | 2 | 3 | 4 {
 
 export function computeCommissions(
   matters: CommissionMatter[],
-  // Earliest submitted matter id (any case type) per client id.
-  firstSubmittedByClient: Record<number, number>,
   year: number
 ) {
   const inYear = matters.filter(
@@ -146,13 +151,9 @@ export function computeCommissions(
           conversionNote = 'No commission rate for this case type'
         } else {
           conversion = conversionBase(group, applicants)
-          if (matter.practice_area === PR_AREA) {
-            if (matter.client_id == null) {
-              conversionNote = 'Client not linked yet: sync, then check for an earlier application'
-            } else if (firstSubmittedByClient[matter.client_id] < matter.id) {
-              conversion = Math.round(conversion / 2)
-              conversionNote = 'Client had an earlier application (50%)'
-            }
+          if (matter.practice_area === PR_AREA && isYes(matter.pnp_with_ipc)) {
+            conversion = Math.round(conversion / 2)
+            conversionNote = 'PNP completed with IPC (50%)'
           }
         }
       }
