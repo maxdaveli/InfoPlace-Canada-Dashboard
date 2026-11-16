@@ -11,8 +11,13 @@ export type Tool = {
   // A hidden tool has no tile on the home page, but can still be opened by its
   // address. Used while a tool is being built.
   hidden?: boolean
+  // An extra, per-person access an admin switches on in the person's account,
+  // on top of their role. The tile only shows for people who have it.
+  grant?: Grant
   href: (role: Role) => string
 }
+
+export type Grant = 'teamPipelines'
 
 export const TOOLS: Tool[] = [
   {
@@ -32,6 +37,14 @@ export const TOOLS: Tool[] = [
     href: () => '/tools/fee-calculator',
   },
   {
+    id: 'team-pipelines',
+    title: 'Team Pipelines',
+    description: "Every consultant's pipeline: where their cases sit by stage. No commissions or bonuses.",
+    roles: ['staff'],
+    grant: 'teamPipelines',
+    href: () => '/dashboard/pipelines',
+  },
+  {
     id: 'monthly-submissions',
     title: 'Monthly Submissions',
     description:
@@ -41,8 +54,10 @@ export const TOOLS: Tool[] = [
   },
 ]
 
-export function toolsFor(role: Role): Tool[] {
-  return TOOLS.filter((t) => !t.hidden && t.roles.includes(role))
+export function toolsFor(role: Role, grants: Grant[] = []): Tool[] {
+  return TOOLS.filter(
+    (t) => !t.hidden && t.roles.includes(role) && (!t.grant || grants.includes(t.grant))
+  )
 }
 
 export function canOpenTool(role: Role, toolId: string): boolean {

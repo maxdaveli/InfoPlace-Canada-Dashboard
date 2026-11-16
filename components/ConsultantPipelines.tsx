@@ -186,12 +186,15 @@ export function ConsultantPipelines({
   by = 'responsible_attorney',
   cardsShown = CARDS_SHOWN,
   firmTotal = matters.length,
+  fullList = true,
 }: {
   matters: Matter[]
   viewBase?: string
   by?: OwnerField
   cardsShown?: number
   firmTotal?: number
+  // Offers "Open in full list", which needs the All matters panel on the same page.
+  fullList?: boolean
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -451,9 +454,11 @@ export function ConsultantPipelines({
               </div>
             </div>
             <div className="cp-detail-actions">
-              <button className="cp-btn" onClick={openInFullList} disabled={detail.length === 0}>
-                Open in full list
-              </button>
+              {fullList && (
+                <button className="cp-btn" onClick={openInFullList} disabled={detail.length === 0}>
+                  Open in full list
+                </button>
+              )}
               <button className="cp-btn" onClick={() => setSelected(null)}>
                 Close
               </button>

@@ -8,7 +8,7 @@ export default async function HomePage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login?error=no-access')
 
-  const tools = toolsFor(user.role)
+  const tools = toolsFor(user.role, user.teamPipelines ? ['teamPipelines'] : [])
 
   return (
     <main className="dash">

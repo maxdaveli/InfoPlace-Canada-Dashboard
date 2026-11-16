@@ -9,6 +9,10 @@ export type CurrentUser = {
   // For staff: their name exactly as Clio spells it in "Responsible
   // Attorney" (e.g. "Omaima Junaid"). It decides which cases they can see.
   clioName: string | null
+  // A staff account an admin has also let see every consultant's pipelines
+  // (app_metadata.team_pipelines = true). Only the pipelines: no commissions,
+  // no monthly report. Admins already see everything, so it is false for them.
+  teamPipelines: boolean
 }
 
 // Returns the signed-in person, or null if nobody is signed in OR the
@@ -28,11 +32,18 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const role = user.app_metadata?.role
   const base = { id: user.id, email: user.email ?? '' }
 
-  if (role === 'admin' || role === 'finance') return { ...base, role, clioName: null }
+  if (role === 'admin' || role === 'finance') {
+    return { ...base, role, clioName: null, teamPipelines: false }
+  }
   if (role === 'staff') {
     const name = user.app_metadata?.clio_name
     if (typeof name !== 'string' || !name.trim()) return null
-    return { ...base, role, clioName: name.trim() }
+    return {
+      ...base,
+      role,
+      clioName: name.trim(),
+      teamPipelines: user.app_metadata?.team_pipelines === true,
+    }
   }
   return null
 }

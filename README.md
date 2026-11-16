@@ -81,6 +81,16 @@ $env:STAFF_PASSWORD = '<at least 8 characters>'
 node --env-file=.env.local scripts/create-staff-accounts.mjs
 ```
 
+**Extra access for one person.** A staff account can also be allowed to see every consultant's pipelines (the **Team Pipelines** tile, `/dashboard/pipelines`; pipelines only, no commissions or monthly report) by adding `"team_pipelines": true` to its `app_metadata`:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"team_pipelines":true}'::jsonb
+where email = 'someone@infoplacecanada.ca';
+-- to take it away again:
+update auth.users set raw_app_meta_data = raw_app_meta_data - 'team_pipelines' where email = 'someone@infoplacecanada.ca';
+```
+
 Google sign-in works only for an email that already has an account with a role, so an unknown `@infoplacecanada.ca` Google account is turned away.
 
 ## Where things live
