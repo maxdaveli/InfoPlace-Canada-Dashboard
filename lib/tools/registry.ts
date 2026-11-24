@@ -37,6 +37,22 @@ export const TOOLS: Tool[] = [
     href: () => '/tools/fee-calculator',
   },
   {
+    id: 'my-earnings',
+    title: 'My Commissions & Bonuses',
+    description: 'Your own conversion commissions and submission bonuses, by quarter, with the cases behind them.',
+    // Switched off for now: no role may open it, so staff see no tile and the page
+    // sends them home. To turn it on for staff, set this back to ['staff'].
+    roles: [],
+    href: () => '/tools/my-earnings',
+  },
+  {
+    id: 'staff-earnings',
+    title: 'Staff Commissions & Bonuses',
+    description: "Pick a staff member to see their conversion commissions and submission bonuses, by quarter.",
+    roles: ['admin'],
+    href: () => '/tools/staff-earnings',
+  },
+  {
     id: 'team-pipelines',
     title: 'Team Pipelines',
     description: "Every consultant's pipeline: where their cases sit by stage. No commissions or bonuses.",

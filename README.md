@@ -62,8 +62,8 @@ Signing in is not enough. An account needs a **role in its `app_metadata`**; wit
 
 | Role | Sees | Can do |
 |---|---|---|
-| `admin` | Everything: whole-firm dashboard, fee calculator, monthly submissions | sync, export CSV, connect Clio |
-| `staff` | Only their own cases (matched by `clio_name`, their name exactly as Clio spells it) and the fee calculator | sync |
+| `admin` | Everything: whole-firm dashboard, fee calculator, monthly submissions, and each staff member's commissions and bonuses (`/tools/staff-earnings`) | sync, export CSV, connect Clio |
+| `staff` | Only their own cases (matched by `clio_name`, their name exactly as Clio spells it), the fee calculator, and, once switched on, **their own** commissions and bonuses (`/tools/my-earnings`, currently off; see `lib/tools/registry.ts`) | sync |
 | `finance` | Only the Monthly Submissions report (opens straight to it) | sync, export CSV |
 
 Set a role in the Supabase SQL editor (replace the email):

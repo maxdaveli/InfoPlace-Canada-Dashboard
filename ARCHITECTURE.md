@@ -190,3 +190,7 @@ It is entirely client-side and does not touch Clio or the database.
 | Schema/RLS | Not in the repo (see §5). Document and version them. |
 | Tests | None. The commission rules in particular deserve unit tests; they were checked with throwaway scripts (24 cases) that are not committed. |
 | Reconciliation | Commission totals have not yet been matched to the finance sheet; likely causes of differences are incomplete `consulted_by` data, matters without a Submission Date, and rules not yet modelled. |
+
+## 12. Staff commission statements
+
+`/tools/my-earnings` (built for role `staff`, but currently switched off: its `roles` in `lib/tools/registry.ts` is empty, so staff see no tile and the page redirects them home) shows one person their own **conversion commissions** and **submission bonuses** as two separate sections. The person is `user.clioName` from their account, never the URL. The page reads with the admin client (a bonus depends on the whole firm's submissions per consultant, and a staff login can only read its own cases), runs `computeCommissions`, then `buildStatement()` (`lib/commissions/statement.ts`) keeps only rows where that person is the consultant (commission) or the submitter (bonus). Only those rows are sent to the browser, so no other person's name or amount reaches it. Names are compared case-insensitively. The finance panel (`CommissionsPanel`) shows the same split for everyone.

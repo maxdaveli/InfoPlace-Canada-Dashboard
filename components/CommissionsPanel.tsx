@@ -1,6 +1,7 @@
 'use client'
 
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import { EarningsPie } from '@/components/EarningsPie'
 import {
   computeCommissions,
   type CommissionLine,
@@ -8,6 +9,7 @@ import {
 } from '@/lib/commissions/commissions'
 
 const QUARTERS = [1, 2, 3, 4] as const
+type Kind = 'commissions' | 'bonuses'
 const money = (n: number) => (n === 0 ? '–' : `$${n.toLocaleString('en-CA')}`)
 
 function csvEscape(value: string | number): string {
@@ -15,10 +17,11 @@ function csvEscape(value: string | number): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-// The quarterly commission table: for each consultant, what they earn from
-// conversions and from submissions in each quarter, then the same for the firm.
-// Under it, every submitted matter behind those numbers, so each figure can be
-// checked and downloaded.
+// The firm's commissions and bonuses, as two separate sections: conversion
+// commissions (paid to whoever consulted with the client) and submission
+// bonuses (paid to whoever submitted the application). Each has a quarterly
+// table per consultant, then every submitted matter behind it, so each figure
+// can be checked and downloaded.
 export function CommissionsPanel({
   matters,
   years,
@@ -31,40 +34,39 @@ export function CommissionsPanel({
 }) {
   const [year, setYear] = useState(years[0])
   const [quarter, setQuarter] = useState<'all' | 1 | 2 | 3 | 4>('all')
+  const [open, setOpen] = useState<string | null>(null)
 
-  const { lines, people } = useMemo(
-    () => computeCommissions(matters, year),
-    [matters, year]
-  )
+  const { lines, people } = useMemo(() => computeCommissions(matters, year), [matters, year])
 
-  const quarterTotals = QUARTERS.map((q) =>
-    people.reduce(
-      (t, p) => ({
-        conversions: t.conversions + p.quarters[q].conversions,
-        submissions: t.submissions + p.quarters[q].submissions,
-      }),
-      { conversions: 0, submissions: 0 }
-    )
+  const noRateLines = lines.filter(
+    (l) => l.conversionNote === 'No commission rate for this case type'
   )
-  const grand = quarterTotals.reduce(
-    (t, q) => ({ conversions: t.conversions + q.conversions, submissions: t.submissions + q.submissions }),
-    { conversions: 0, submissions: 0 }
-  )
-
-  const detail = lines.filter((l) => quarter === 'all' || l.quarter === quarter)
-  const noRateLines = lines.filter((l) => l.conversionNote === 'No commission rate for this case type')
   const noRate = noRateLines.length
   // Which case types are missing a rate, with how many conversions each.
   const noRateTypes = [
     ...noRateLines
-      .reduce((m, l) => m.set(l.matter.practice_area ?? 'No case type', (m.get(l.matter.practice_area ?? 'No case type') ?? 0) + 1), new Map<string, number>())
+      .reduce(
+        (m, l) =>
+          m.set(
+            l.matter.practice_area ?? 'No case type',
+            (m.get(l.matter.practice_area ?? 'No case type') ?? 0) + 1
+          ),
+        new Map<string, number>()
+      )
       .entries(),
   ]
     .sort((a, b) => b[1] - a[1])
     .map(([type, n]) => `${type} (${n})`)
     .join(', ')
 
-  function exportCsv() {
+  const inQuarter = (l: CommissionLine) => quarter === 'all' || l.quarter === quarter
+  // Commissions list the matters someone consulted on; bonuses, the ones someone submitted.
+  const commissionDetail = lines.filter((l) => l.consultedBy && inQuarter(l))
+  const bonusDetail = lines.filter((l) => l.submittedBy && inQuarter(l))
+
+  function exportCsv(kind: Kind) {
+    const isCommission = kind === 'commissions'
+    const detail = isCommission ? commissionDetail : bonusDetail
     const header = [
       'Quarter',
       'Client',
@@ -72,24 +74,20 @@ export function CommissionsPanel({
       'Case Type',
       'Applicants',
       'Submission Date',
-      'Submitted By',
-      'Submission Bonus',
-      'Consulted By',
-      'Conversion Commission',
+      isCommission ? 'Consulted By' : 'Submitted By',
+      isCommission ? 'Conversion Commission' : 'Submission Bonus',
       'Notes',
     ]
-    const rows = detail.map((l: CommissionLine) => [
+    const rows = detail.map((l) => [
       `Q${l.quarter}`,
       l.matter.client_name ?? '',
       l.matter.display_number ?? '',
       l.matter.practice_area ?? '',
       l.applicants,
       l.matter.submission_date,
-      l.submittedBy ?? '',
-      l.bonus,
-      l.consultedBy ?? '',
-      l.conversion,
-      [l.bonusNote, l.conversionNote].filter(Boolean).join('; '),
+      (isCommission ? l.consultedBy : l.submittedBy) ?? '',
+      isCommission ? l.conversion : l.bonus,
+      isCommission ? l.conversionNote : l.bonusNote,
     ])
     const csv = [header, ...rows].map((r) => r.map(csvEscape).join(',')).join('\r\n')
     // BOM so Excel reads the file as UTF-8 and keeps names intact.
@@ -97,13 +95,148 @@ export function CommissionsPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `commissions-${year}-${quarter === 'all' ? 'all-quarters' : `q${quarter}`}.csv`
+    a.download = `${kind}-${year}-${quarter === 'all' ? 'all-quarters' : `q${quarter}`}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
 
   const th = { cursor: 'default' } as const
   const thNum = { cursor: 'default', textAlign: 'right' } as const
+
+  // One person's amount in a quarter, for the section being drawn.
+  const amountOf = (p: (typeof people)[number], q: 1 | 2 | 3 | 4, kind: Kind) =>
+    kind === 'commissions' ? p.quarters[q].conversions : p.quarters[q].submissions
+
+  // What the firm pays in each part, for the period being looked at.
+  const periodQuarters = quarter === 'all' ? QUARTERS : ([quarter] as const)
+  const firmTotal = (kind: Kind) =>
+    people.reduce((t, p) => t + periodQuarters.reduce((n, q) => n + amountOf(p, q, kind), 0), 0)
+  const commissionTotal = firmTotal('commissions')
+  const bonusTotal = firmTotal('bonuses')
+  // Details stay closed until a slice is chosen; with nothing to pay there is no
+  // pie to click, so show both.
+  const nothing = commissionTotal + bonusTotal === 0
+  const showCommissions = nothing || open === 'commissions'
+  const showBonuses = nothing || open === 'bonuses'
+
+  function quarterTable(kind: Kind) {
+    const shown = quarter === 'all' ? QUARTERS : ([quarter] as const)
+    const rows = people.filter((p) => shown.some((q) => amountOf(p, q, kind) > 0))
+    if (rows.length === 0) {
+      return <div className="att-empty">Nothing to pay in this period.</div>
+    }
+    const firm = shown.map((q) => rows.reduce((t, p) => t + amountOf(p, q, kind), 0))
+    const grand = firm.reduce((t, n) => t + n, 0)
+    return (
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style={th}>Consultant</th>
+              {shown.map((q) => (
+                <th key={q} style={thNum}>
+                  Q{q}
+                </th>
+              ))}
+              <th style={thNum}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => {
+              const total = shown.reduce((t, q) => t + amountOf(p, q, kind), 0)
+              return (
+                <tr key={p.person}>
+                  <td className="client">{p.person}</td>
+                  {shown.map((q) => (
+                    <td key={q} className="num">
+                      {money(amountOf(p, q, kind))}
+                    </td>
+                  ))}
+                  <td className="num client">{money(total)}</td>
+                </tr>
+              )
+            })}
+            <tr>
+              <td className="client">All consultants</td>
+              {firm.map((n, i) => (
+                <td key={i} className="num client">
+                  {money(n)}
+                </td>
+              ))}
+              <td className="num client">{money(grand)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  function detailTable(kind: Kind) {
+    const isCommission = kind === 'commissions'
+    const detail = isCommission ? commissionDetail : bonusDetail
+    return (
+      <div className="attention-group" style={{ marginTop: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <h3>
+            {isCommission ? 'Matters behind the commissions' : 'Matters behind the bonuses'} (
+            {detail.length})
+          </h3>
+          {canExport && (
+            <button
+              onClick={() => exportCsv(kind)}
+              disabled={detail.length === 0}
+              className="cp-btn"
+            >
+              Export {isCommission ? 'commissions' : 'bonuses'} (CSV, opens in Excel)
+            </button>
+          )}
+        </div>
+
+        {detail.length === 0 ? (
+          <div className="att-empty">Nothing in this period.</div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style={th}>Client</th>
+                  <th style={th}>Matter</th>
+                  <th style={th}>Case Type</th>
+                  <th style={thNum}>Applicants</th>
+                  <th style={th}>Submitted</th>
+                  <th style={th}>{isCommission ? 'Consulted by' : 'Submitted by'}</th>
+                  <th style={thNum}>{isCommission ? 'Commission' : 'Bonus'}</th>
+                  <th style={th}>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.map((l) => (
+                  <tr key={l.matter.id}>
+                    <td className="client">{l.matter.client_name ?? '—'}</td>
+                    <td>{l.matter.display_number ?? '—'}</td>
+                    <td>{l.matter.practice_area ?? '—'}</td>
+                    <td className="num">{l.applicants}</td>
+                    <td>{l.matter.submission_date}</td>
+                    <td>{(isCommission ? l.consultedBy : l.submittedBy) ?? '—'}</td>
+                    <td className="num">{money(isCommission ? l.conversion : l.bonus)}</td>
+                    <td>{isCommission ? l.conversionNote : l.bonusNote}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -120,161 +253,76 @@ export function CommissionsPanel({
             </option>
           ))}
         </select>
+        <select
+          className="control-select"
+          value={quarter}
+          onChange={(e) =>
+            setQuarter(e.target.value === 'all' ? 'all' : (Number(e.target.value) as 1 | 2 | 3 | 4))
+          }
+          aria-label="Quarter"
+        >
+          <option value="all">All quarters</option>
+          {QUARTERS.map((q) => (
+            <option key={q} value={q}>
+              Q{q}
+            </option>
+          ))}
+        </select>
       </div>
-
-      {noRate > 0 && (
-        <div className="fc-note" style={{ marginBottom: 12 }}>
-          <span>
-            {`${noRate} conversion${noRate === 1 ? '' : 's'} on a case type with no commission rate (counted as $0): ${noRateTypes}.`}
-          </span>
-        </div>
-      )}
 
       {people.length === 0 ? (
         <div className="att-empty">No submitted immigration matters in {year}.</div>
       ) : (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th style={th}>Consultant</th>
-                <th style={th}>Period</th>
-                <th style={thNum}>Conversions</th>
-                <th style={thNum}>Submissions</th>
-                <th style={thNum}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {people.map((p) => {
-                const total = QUARTERS.reduce(
-                  (t, q) => ({
-                    conversions: t.conversions + p.quarters[q].conversions,
-                    submissions: t.submissions + p.quarters[q].submissions,
-                  }),
-                  { conversions: 0, submissions: 0 }
-                )
-                return (
-                  <Fragment key={p.person}>
-                    {QUARTERS.map((q, i) => (
-                      <tr key={q}>
-                        <td className="client">{i === 0 ? p.person : ''}</td>
-                        <td>Q{q}</td>
-                        <td className="num">{money(p.quarters[q].conversions)}</td>
-                        <td className="num">{money(p.quarters[q].submissions)}</td>
-                        <td className="num">
-                          {money(p.quarters[q].conversions + p.quarters[q].submissions)}
-                        </td>
-                      </tr>
-                    ))}
-                    <tr>
-                      <td></td>
-                      <td className="client">Total</td>
-                      <td className="num client">{money(total.conversions)}</td>
-                      <td className="num client">{money(total.submissions)}</td>
-                      <td className="num client">{money(total.conversions + total.submissions)}</td>
-                    </tr>
-                  </Fragment>
-                )
-              })}
-              {QUARTERS.map((q, i) => (
-                <tr key={`firm-${q}`}>
-                  <td className="client">{i === 0 ? 'All consultants' : ''}</td>
-                  <td>Q{q}</td>
-                  <td className="num">{money(quarterTotals[i].conversions)}</td>
-                  <td className="num">{money(quarterTotals[i].submissions)}</td>
-                  <td className="num">
-                    {money(quarterTotals[i].conversions + quarterTotals[i].submissions)}
-                  </td>
-                </tr>
-              ))}
-              <tr>
-                <td></td>
-                <td className="client">Total</td>
-                <td className="num client">{money(grand.conversions)}</td>
-                <td className="num client">{money(grand.submissions)}</td>
-                <td className="num client">{money(grand.conversions + grand.submissions)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <>
+          <EarningsPie
+            slices={[
+              {
+                key: 'commissions',
+                label: 'Conversion commissions',
+                value: commissionTotal,
+                color: 'var(--red)',
+              },
+              {
+                key: 'bonuses',
+                label: 'Submission bonuses',
+                value: bonusTotal,
+                color: 'var(--gold)',
+              },
+            ]}
+            selected={open}
+            onSelect={setOpen}
+          />
+
+          {showCommissions && (
+            <div className="attention-group">
+              <h3>Conversion commissions</h3>
+              <div className="count-note" style={{ marginTop: 0, marginBottom: 12 }}>
+                Paid to whoever consulted with the client before sign-up.
+              </div>
+              {noRate > 0 && (
+                <div className="fc-note" style={{ marginBottom: 12 }}>
+                  <span>
+                    {`${noRate} conversion${noRate === 1 ? '' : 's'} on a case type with no commission rate (counted as $0): ${noRateTypes}.`}
+                  </span>
+                </div>
+              )}
+              {quarterTable('commissions')}
+              {detailTable('commissions')}
+            </div>
+          )}
+
+          {showBonuses && (
+            <div className="attention-group" style={{ marginTop: 28 }}>
+              <h3>Submission bonuses</h3>
+              <div className="count-note" style={{ marginTop: 0, marginBottom: 12 }}>
+                Paid to the responsible attorney who submitted the application.
+              </div>
+              {quarterTable('bonuses')}
+              {detailTable('bonuses')}
+            </div>
+          )}
+        </>
       )}
-
-      <div className="attention-group" style={{ marginTop: 22 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <h3>
-            Matters behind these numbers ({detail.length})
-          </h3>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <select
-              className="control-select"
-              value={quarter}
-              onChange={(e) =>
-                setQuarter(e.target.value === 'all' ? 'all' : (Number(e.target.value) as 1 | 2 | 3 | 4))
-              }
-              aria-label="Quarter"
-            >
-              <option value="all">All quarters</option>
-              {QUARTERS.map((q) => (
-                <option key={q} value={q}>
-                  Q{q}
-                </option>
-              ))}
-            </select>
-            {canExport && (
-              <button onClick={exportCsv} disabled={detail.length === 0} className="cp-btn">
-                Export (CSV, opens in Excel)
-              </button>
-            )}
-          </div>
-        </div>
-
-        {detail.length === 0 ? (
-          <div className="att-empty">Nothing submitted in this period.</div>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th style={th}>Client</th>
-                  <th style={th}>Matter</th>
-                  <th style={th}>Case Type</th>
-                  <th style={thNum}>Applicants</th>
-                  <th style={th}>Submitted</th>
-                  <th style={th}>Submitted by</th>
-                  <th style={thNum}>Bonus</th>
-                  <th style={th}>Consulted by</th>
-                  <th style={thNum}>Conversion</th>
-                  <th style={th}>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.map((l) => (
-                  <tr key={l.matter.id}>
-                    <td className="client">{l.matter.client_name ?? '—'}</td>
-                    <td>{l.matter.display_number ?? '—'}</td>
-                    <td>{l.matter.practice_area ?? '—'}</td>
-                    <td className="num">{l.applicants}</td>
-                    <td>{l.matter.submission_date}</td>
-                    <td>{l.submittedBy ?? '—'}</td>
-                    <td className="num">{money(l.bonus)}</td>
-                    <td>{l.consultedBy ?? '—'}</td>
-                    <td className="num">{money(l.conversion)}</td>
-                    <td>{[l.bonusNote, l.conversionNote].filter(Boolean).join('; ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
     </div>
   )
 }
