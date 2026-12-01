@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { EarningsPie } from '@/components/EarningsPie'
 import {
+  BONUS_QUARTER_TARGET,
   computeCommissions,
   type CommissionLine,
   type CommissionMatter,
@@ -119,13 +120,36 @@ export function CommissionsPanel({
   const showCommissions = nothing || open === 'commissions'
   const showBonuses = nothing || open === 'bonuses'
 
+  // How many applications they submitted in a quarter (bonuses only).
+  const countOf = (p: (typeof people)[number], q: 1 | 2 | 3 | 4) => p.quarters[q].submitted
+
   function quarterTable(kind: Kind) {
     const shown = quarter === 'all' ? QUARTERS : ([quarter] as const)
-    const rows = people.filter((p) => shown.some((q) => amountOf(p, q, kind) > 0))
+    // Bonuses list everyone who submitted anything, even if no bonus is due yet.
+    const rows = people.filter((p) =>
+      shown.some((q) => (kind === 'bonuses' ? countOf(p, q) : amountOf(p, q, kind)) > 0)
+    )
     if (rows.length === 0) {
       return <div className="att-empty">Nothing to pay in this period.</div>
     }
+    const isBonus = kind === 'bonuses'
+    // A bonus cell shows the amount, with how many were submitted under it.
+    const cellOf = (amount: number, submitted: number) =>
+      isBonus ? (
+        <>
+          {money(amount)}
+          <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 400 }}>
+            {submitted} submitted
+            {amount === 0 &&
+              submitted < BONUS_QUARTER_TARGET &&
+              ` · ${BONUS_QUARTER_TARGET - submitted} to go`}
+          </div>
+        </>
+      ) : (
+        money(amount)
+      )
     const firm = shown.map((q) => rows.reduce((t, p) => t + amountOf(p, q, kind), 0))
+    const firmCount = shown.map((q) => rows.reduce((t, p) => t + countOf(p, q), 0))
     const grand = firm.reduce((t, n) => t + n, 0)
     return (
       <div className="table-wrap">
@@ -149,10 +173,15 @@ export function CommissionsPanel({
                   <td className="client">{p.person}</td>
                   {shown.map((q) => (
                     <td key={q} className="num">
-                      {money(amountOf(p, q, kind))}
+                      {cellOf(amountOf(p, q, kind), countOf(p, q))}
                     </td>
                   ))}
-                  <td className="num client">{money(total)}</td>
+                  <td className="num client">
+                    {cellOf(
+                      total,
+                      shown.reduce((t, q) => t + countOf(p, q), 0)
+                    )}
+                  </td>
                 </tr>
               )
             })}
@@ -160,10 +189,26 @@ export function CommissionsPanel({
               <td className="client">All consultants</td>
               {firm.map((n, i) => (
                 <td key={i} className="num client">
-                  {money(n)}
+                  {isBonus ? (
+                    <>
+                      {money(n)}
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 400 }}>
+                        {firmCount[i]} submitted
+                      </div>
+                    </>
+                  ) : (
+                    money(n)
+                  )}
                 </td>
               ))}
-              <td className="num client">{money(grand)}</td>
+              <td className="num client">
+                {money(grand)}
+                {isBonus && (
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 400 }}>
+                    {firmCount.reduce((t, n) => t + n, 0)} submitted
+                  </div>
+                )}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -315,7 +360,9 @@ export function CommissionsPanel({
             <div className="attention-group" style={{ marginTop: 28 }}>
               <h3>Submission bonuses</h3>
               <div className="count-note" style={{ marginTop: 0, marginBottom: 12 }}>
-                Paid to the responsible attorney who submitted the application.
+                Paid to the responsible attorney who submitted the application, once they have
+                submitted 15 applications in the quarter. Below that the amount is $0, but the
+                number submitted is always shown.
               </div>
               {quarterTable('bonuses')}
               {detailTable('bonuses')}

@@ -9,8 +9,13 @@ import { isConsultant, nameResolver } from '@/lib/dashboard/conversions'
 //    sign-up, whoever submits the application. Rate depends on the service and
 //    the number of applicants.
 //  - Submission bonus: paid to the Responsible Attorney who submitted it, by
-//    the number of applicants (one, a couple, a family), once they reach 5
-//    submissions in the month or 15 in the quarter.
+//    the number of applicants (one, a couple, a family). The amount only counts
+//    once they have submitted 15 applications in the quarter; below that it is
+//    $0, but the number submitted so far is always kept so it can be shown.
+//  - Follow-on applications: a client's PNP and federal PR applications are two
+//    matters. Only the first one submitted earns the conversion commission; a
+//    later PR or PNP matter for the same client earns no new conversion, unless
+//    the Clio field below says the PNP was done with IPC (then it pays 50%).
 //  - PNP completed with IPC: a PR application whose Clio field "Was PNP App
 //    completed with IPC" says yes pays 50% of the Economic PR conversion
 //    commission. Anything else (No, N/A, left empty) pays in full.
@@ -30,8 +35,8 @@ export type CommissionMatter = {
 
 type RateGroup = 'temporary' | 'economicPr' | 'sponsorship' | 'citizenship' | 'lmia'
 
-const PNP_AREA = 'Provincial Nomination Application'
-const PR_AREA = 'Permanent Residence Application'
+export const PNP_AREA = 'Provincial Nomination Application'
+export const PR_AREA = 'Permanent Residence Application'
 export const SCHOOL_AREA = 'School Admission'
 
 // Clio case type -> the commission sheet's service heading. A case type that
@@ -73,8 +78,8 @@ function isYes(answer: string | null): boolean {
   return /^(yes|y|true)\b/i.test(answer?.trim() ?? '')
 }
 
-const MIN_PER_MONTH = 5
-const MIN_PER_QUARTER = 15
+// Submissions a person needs in a quarter before any bonus is paid.
+export const BONUS_QUARTER_TARGET = 15
 
 export type CommissionLine = {
   matter: CommissionMatter
@@ -90,10 +95,20 @@ export type CommissionLine = {
   conversionNote: string
 }
 
-export type PersonQuarter = { conversions: number; submissions: number }
+// `submissions` is the bonus amount; `submitted` is how many applications they
+// submitted in the quarter (shown even when no bonus is due yet).
+export type PersonQuarter = { conversions: number; submissions: number; submitted: number }
 
 export function quarterOf(isoDate: string): 1 | 2 | 3 | 4 {
   return (Math.floor((Number(isoDate.slice(5, 7)) - 1) / 3) + 1) as 1 | 2 | 3 | 4
+}
+
+// Matters are grouped as one client's by name (case and spacing ignored); only PR
+// and PNP matters can be follow-ons.
+function followOnKey(m: CommissionMatter): string | null {
+  if (m.practice_area !== PR_AREA && m.practice_area !== PNP_AREA) return null
+  const name = m.client_name?.trim().toLowerCase()
+  return name ? name : null
 }
 
 export function computeCommissions(
@@ -107,15 +122,28 @@ export function computeCommissions(
     matters.flatMap((m) => (m.responsible_attorney ? [m.responsible_attorney] : []))
   )
 
-  // How many each person submitted per month and per quarter, for the minimums.
-  const perMonth = new Map<string, number>()
+  // A client's later PR/PNP matters are follow-ons. Looked up across every matter
+  // given (any year), by client name, since the first application may be years back.
+  const firstOf = new Map<string, CommissionMatter>()
+  for (const m of matters) {
+    const key = followOnKey(m)
+    if (!key) continue
+    const first = firstOf.get(key)
+    if (!first || m.submission_date < first.submission_date || (m.submission_date === first.submission_date && m.id < first.id)) {
+      firstOf.set(key, m)
+    }
+  }
+  const isFollowOn = (m: CommissionMatter) => {
+    const key = followOnKey(m)
+    return key !== null && firstOf.get(key)?.id !== m.id
+  }
+
+  // How many each person submitted per quarter, for the bonus target.
   const perQuarter = new Map<string, number>()
   for (const m of inYear) {
     if (!m.responsible_attorney) continue
     const person = resolve(m.responsible_attorney)
-    const monthKey = `${person}|${m.submission_date.slice(0, 7)}`
     const quarterKey = `${person}|${quarterOf(m.submission_date)}`
-    perMonth.set(monthKey, (perMonth.get(monthKey) ?? 0) + 1)
     perQuarter.set(quarterKey, (perQuarter.get(quarterKey) ?? 0) + 1)
   }
 
@@ -130,12 +158,11 @@ export function computeCommissions(
       let bonusNote = ''
       if (matter.responsible_attorney) {
         submittedBy = resolve(matter.responsible_attorney)
-        const monthCount = perMonth.get(`${submittedBy}|${matter.submission_date.slice(0, 7)}`) ?? 0
         const quarterCount = perQuarter.get(`${submittedBy}|${quarter}`) ?? 0
-        if (monthCount >= MIN_PER_MONTH || quarterCount >= MIN_PER_QUARTER) {
+        if (quarterCount >= BONUS_QUARTER_TARGET) {
           bonus = submissionBonus(applicants)
         } else {
-          bonusNote = `Below the minimum (${monthCount} this month, ${quarterCount} this quarter)`
+          bonusNote = `Not paid yet: ${quarterCount} of ${BONUS_QUARTER_TARGET} submitted this quarter`
         }
       } else {
         bonusNote = 'No responsible attorney'
@@ -149,12 +176,14 @@ export function computeCommissions(
         const group = matter.practice_area ? RATE_GROUP[matter.practice_area] : undefined
         if (!group) {
           conversionNote = 'No commission rate for this case type'
+        } else if (matter.practice_area === PR_AREA && isYes(matter.pnp_with_ipc)) {
+          // The PNP was completed with IPC: this PR application pays half.
+          conversion = Math.round(conversionBase(group, applicants) / 2)
+          conversionNote = 'PNP completed with IPC (50%)'
+        } else if (isFollowOn(matter)) {
+          conversionNote = 'Follow-on application: no new conversion commission'
         } else {
           conversion = conversionBase(group, applicants)
-          if (matter.practice_area === PR_AREA && isYes(matter.pnp_with_ipc)) {
-            conversion = Math.round(conversion / 2)
-            conversionNote = 'PNP completed with IPC (50%)'
-          }
         }
       }
 
@@ -167,16 +196,19 @@ export function computeCommissions(
     const existing = byPerson.get(person)
     if (existing) return existing
     const fresh = {
-      1: { conversions: 0, submissions: 0 },
-      2: { conversions: 0, submissions: 0 },
-      3: { conversions: 0, submissions: 0 },
-      4: { conversions: 0, submissions: 0 },
+      1: { conversions: 0, submissions: 0, submitted: 0 },
+      2: { conversions: 0, submissions: 0, submitted: 0 },
+      3: { conversions: 0, submissions: 0, submitted: 0 },
+      4: { conversions: 0, submissions: 0, submitted: 0 },
     }
     byPerson.set(person, fresh)
     return fresh
   }
   for (const line of lines) {
-    if (line.submittedBy) cell(line.submittedBy)[line.quarter].submissions += line.bonus
+    if (line.submittedBy) {
+      cell(line.submittedBy)[line.quarter].submissions += line.bonus
+      cell(line.submittedBy)[line.quarter].submitted += 1
+    }
     if (line.consultedBy) cell(line.consultedBy)[line.quarter].conversions += line.conversion
   }
 

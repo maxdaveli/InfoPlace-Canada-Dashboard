@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { PNP_AREA, PR_AREA } from '@/lib/commissions/commissions'
 import type { Submission } from '@/components/MonthlyPerformance'
 
 // Shared by the dashboard's Monthly Performance panel and the finance report,
@@ -41,4 +42,23 @@ export async function fetchSubmissions(
     if ((data ?? []).length < pageSize) break
   }
   return { data: all, error: null }
+}
+
+// Like fetchSubmissions, but also keeps every older PR and PNP matter, so the
+// commission calculation can tell that a new PR application follows an earlier
+// one for the same client (a follow-on pays no new conversion commission).
+export async function fetchSubmissionsWithHistory(
+  supabase: SupabaseClient,
+  fromDate: string
+): Promise<{ data: SubmissionRow[]; error: string | null }> {
+  const { data, error } = await fetchSubmissions(supabase, '1900-01-01')
+  return {
+    data: data.filter(
+      (s) =>
+        (s.submission_date ?? '') >= fromDate ||
+        s.practice_area === PR_AREA ||
+        s.practice_area === PNP_AREA
+    ),
+    error,
+  }
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { EarningsPie } from '@/components/EarningsPie'
+import { BONUS_QUARTER_TARGET } from '@/lib/commissions/commissions'
 import type { StatementRow, YearStatement } from '@/lib/commissions/statement'
 
 const QUARTERS = [1, 2, 3, 4] as const
@@ -15,6 +16,7 @@ function Section({
   rows,
   emptyText,
   quarter,
+  counts,
 }: {
   title: string
   desc: string
@@ -22,11 +24,19 @@ function Section({
   rows: StatementRow[]
   emptyText: string
   quarter: QuarterChoice
+  // For bonuses: how many applications were submitted each quarter. The amount
+  // only appears once the quarter reaches the target, but the count always does.
+  counts?: Record<1 | 2 | 3 | 4, number>
 }) {
   // One quarter, or all four.
   const shown = quarter === 'all' ? QUARTERS : ([quarter] as const)
   const shownRows = rows.filter((r) => quarter === 'all' || r.quarter === quarter)
   const total = shown.reduce((t, q) => t + totals[q], 0)
+  const submittedTotal = counts ? shown.reduce((t, q) => t + counts[q], 0) : 0
+  const progress = (n: number) =>
+    n >= BONUS_QUARTER_TARGET
+      ? 'Target reached'
+      : `${BONUS_QUARTER_TARGET - n} more to reach ${BONUS_QUARTER_TARGET}`
   return (
     <div className="attention-group" style={{ marginTop: 22 }}>
       <h3>{title}</h3>
@@ -39,19 +49,25 @@ function Section({
           <thead>
             <tr>
               <th style={{ cursor: 'default' }}>Period</th>
+              {counts && <th style={{ cursor: 'default', textAlign: 'right' }}>Submitted</th>}
               <th style={{ cursor: 'default', textAlign: 'right' }}>Amount</th>
+              {counts && <th style={{ cursor: 'default' }}>Progress</th>}
             </tr>
           </thead>
           <tbody>
             {shown.map((q) => (
               <tr key={q}>
                 <td>Q{q}</td>
+                {counts && <td className="num">{counts[q]}</td>}
                 <td className="num">{money(totals[q])}</td>
+                {counts && <td>{progress(counts[q])}</td>}
               </tr>
             ))}
             <tr>
               <td className="client">Total</td>
+              {counts && <td className="num client">{submittedTotal}</td>}
               <td className="num client">{money(total)}</td>
+              {counts && <td />}
             </tr>
           </tbody>
         </table>
@@ -181,8 +197,9 @@ export function MyEarningsPanel({ statements }: { statements: YearStatement[] })
       {showBonuses && (
         <Section
           title="Submission bonuses"
-          desc="Paid to the person who submitted the application: $50 single, $70 couple, $100 family. Paid once they reach 5 submissions in the month or 15 in the quarter."
+          desc="Paid to the person who submitted the application: $50 single, $70 couple, $100 family. The amount is paid once you have submitted 15 applications in the quarter. Until then it shows $0, but your submissions are always counted here."
           totals={current.bonusTotals}
+          counts={current.bonusCounts}
           rows={current.bonuses}
           quarter={quarter}
           emptyText={`No applications submitted in this period.`}

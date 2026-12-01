@@ -6,7 +6,7 @@ import { SubmissionsMatrix } from '@/components/SubmissionsMatrix'
 import { inSegment, type Segment } from '@/lib/dashboard/segments'
 import { can } from '@/lib/auth/permissions'
 import { getCurrentUser } from '@/lib/auth/session'
-import { fetchSubmissions, lastMonths } from '@/lib/dashboard/submissions'
+import { fetchSubmissionsWithHistory, lastMonths } from '@/lib/dashboard/submissions'
 import { CommissionsPanel } from '@/components/CommissionsPanel'
 import { canOpenTool } from '@/lib/tools/registry'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -46,7 +46,7 @@ export default async function MonthlySubmissionsPage({
   // fetchSubmissions picks only the columns this report needs.
   const admin = createAdminClient()
   const [result, latest] = await Promise.all([
-    fetchSubmissions(admin, fetchFrom),
+    fetchSubmissionsWithHistory(admin, fetchFrom),
     admin.from('matters').select('synced_at').order('synced_at', { ascending: false }).limit(1),
   ])
 
@@ -117,11 +117,12 @@ export default async function MonthlySubmissionsPage({
           />
           <div className="count-note">
             Conversion commission goes to whoever consulted with the client before sign-up, by case
-            type and number of applicants. A PR application where &ldquo;Was PNP App completed
-            with IPC&rdquo; says yes in Clio pays 50%; otherwise it pays in full. The submission
-            bonus goes to the responsible attorney who submitted it (single $50, couple $70, family
-            $100), once they reach 5 submissions in the month or 15 in the quarter. Every matter is treated as full representation; review services are not
-            yet paid at half. School admission has no commission rates, so it is not included.
+            type and number of applicants. A PR application where &ldquo;Was PNP App completed with
+            IPC&rdquo; says yes in Clio pays 50%. Otherwise, a later PR or PNP application for a
+            client who already had one earns no new conversion commission. The submission bonus
+            goes to the responsible attorney who submitted it (single $50, couple $70, family
+            $100), and is only paid once they have submitted 15 applications in the quarter (the number submitted is always shown). Every matter is
+            treated as full representation; review services are not yet paid at half. School admission has no commission rates, so it is not included.
           </div>
         </CollapsiblePanel>
       )}

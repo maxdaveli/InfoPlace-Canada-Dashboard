@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { MyEarningsPanel } from '@/components/MyEarningsPanel'
 import { buildStatement } from '@/lib/commissions/statement'
 import { getCurrentUser } from '@/lib/auth/session'
-import { fetchSubmissions } from '@/lib/dashboard/submissions'
+import { fetchSubmissionsWithHistory } from '@/lib/dashboard/submissions'
 import { canOpenTool } from '@/lib/tools/registry'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -20,7 +20,7 @@ export default async function MyEarningsPage() {
   // A staff login can only read its own cases through the database rules, and a
   // bonus depends on the whole firm's submissions per consultant, so this reads
   // with the server's key after the check above.
-  const { data, error } = await fetchSubmissions(createAdminClient(), `${thisYear - 1}-01-01`)
+  const { data, error } = await fetchSubmissionsWithHistory(createAdminClient(), `${thisYear - 1}-01-01`)
   if (error) {
     return <div className="p-8 text-red-600">Failed to load your figures: {error}</div>
   }

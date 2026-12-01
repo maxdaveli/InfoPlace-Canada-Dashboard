@@ -4,7 +4,7 @@ import { MyEarningsPanel } from '@/components/MyEarningsPanel'
 import { computeCommissions } from '@/lib/commissions/commissions'
 import { buildStatement } from '@/lib/commissions/statement'
 import { getCurrentUser } from '@/lib/auth/session'
-import { fetchSubmissions } from '@/lib/dashboard/submissions'
+import { fetchSubmissionsWithHistory } from '@/lib/dashboard/submissions'
 import { inSegment } from '@/lib/dashboard/segments'
 import { canOpenTool } from '@/lib/tools/registry'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -28,7 +28,7 @@ export default async function StaffEarningsPage({
 
   const admin = createAdminClient()
   const [{ data, error }, active] = await Promise.all([
-    fetchSubmissions(admin, `${thisYear - 1}-01-01`),
+    fetchSubmissionsWithHistory(admin, `${thisYear - 1}-01-01`),
     // Who has immigration cases open right now: the current consultants.
     admin.from('matters').select('responsible_attorney, practice_area').neq('status', 'Closed'),
   ])

@@ -27,6 +27,8 @@ export type YearStatement = {
   year: number
   commissionTotals: QuarterAmounts
   bonusTotals: QuarterAmounts
+  // How many applications they submitted in each quarter (the bonus only pays at the target).
+  bonusCounts: QuarterAmounts
   commissions: StatementRow[]
   bonuses: StatementRow[]
 }
@@ -58,6 +60,7 @@ export function buildStatement(
     const { lines } = computeCommissions(matters, year)
     const commissionTotals = emptyQuarters()
     const bonusTotals = emptyQuarters()
+    const bonusCounts = emptyQuarters()
     const commissions: StatementRow[] = []
     const bonuses: StatementRow[] = []
 
@@ -69,8 +72,9 @@ export function buildStatement(
       if (same(l.submittedBy, person)) {
         bonuses.push(row(l, l.bonus, l.bonusNote))
         bonusTotals[l.quarter] += l.bonus
+        bonusCounts[l.quarter] += 1
       }
     }
-    return { year, commissionTotals, bonusTotals, commissions, bonuses }
+    return { year, commissionTotals, bonusTotals, bonusCounts, commissions, bonuses }
   })
 }
