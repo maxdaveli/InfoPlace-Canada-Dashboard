@@ -1036,6 +1036,14 @@ td.num {
 .cp-total span {
   display: block;
 }
+/* The headline numbers side by side: all active, and the part not yet submitted. */
+.cp-totals {
+  display: flex;
+  gap: 14px;
+}
+.cp-total.alt .cp-total-num {
+  color: var(--red);
+}
 .cp-total:hover:not(:disabled),
 .cp-total.active {
   background: var(--neutral-bg);

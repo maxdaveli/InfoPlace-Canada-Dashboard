@@ -2,9 +2,13 @@ import { isConsultant, nameResolver } from '@/lib/dashboard/conversions'
 
 // Consultant commissions and bonuses, from the firm's commission sheet. Both
 // only exist for a SUBMITTED application (a matter with a Submission Date), and
-// belong to the quarter of that date. Every matter is treated as full
-// representation for now; the half-rate for review services is not applied.
+// belong to the quarter of that date.
 //
+//  - Services: "Application Guidance and Review Service" matters never get a
+//    Submission Date, so they count in the month they were closed. Reconsideration,
+//    ADR and procedural fairness (PFL) responses pay the full bonus; review
+//    services pay half of it. Which one is read from the matter's description.
+//    They have no conversion commission rate yet.
 //  - Conversion commission: paid to whoever consulted with the client before
 //    sign-up, whoever submits the application. Rate depends on the service and
 //    the number of applicants.
@@ -27,6 +31,8 @@ export type CommissionMatter = {
   client_name: string | null
   display_number: string | null
   practice_area: string | null
+  // Free text from Clio; used to tell which kind of service a service matter is.
+  description: string | null
   responsible_attorney: string | null
   consulted_by: string | null
   applicant_count: number | null
@@ -38,6 +44,20 @@ type RateGroup = 'temporary' | 'economicPr' | 'sponsorship' | 'citizenship' | 'l
 export const PNP_AREA = 'Provincial Nomination Application'
 export const PR_AREA = 'Permanent Residence Application'
 export const SCHOOL_AREA = 'School Admission'
+export const SERVICE_AREA = 'Application Guidance and Review Service'
+
+// Full (1) for responses to IRCC (reconsideration, ADR, procedural fairness
+// letter), half (0.5) for review services, or null when the description says
+// neither. Responses are checked first, so "Review ... PFL" counts as a response.
+export function serviceShare(description: string | null): 1 | 0.5 | null {
+  const d = description ?? ''
+  if (
+    /reconsider|\brecon\b|procedural fairness|\bpfl\b|\badr\b|additional document request/i.test(d)
+  )
+    return 1
+  if (/review|\beoi\b/i.test(d)) return 0.5
+  return null
+}
 
 // Clio case type -> the commission sheet's service heading. A case type that
 // isn't listed has no conversion rate (shown as such, not guessed).
@@ -111,10 +131,7 @@ function followOnKey(m: CommissionMatter): string | null {
   return name ? name : null
 }
 
-export function computeCommissions(
-  matters: CommissionMatter[],
-  year: number
-) {
+export function computeCommissions(matters: CommissionMatter[], year: number) {
   const inYear = matters.filter(
     (m) => m.submission_date.startsWith(`${year}-`) && m.practice_area !== SCHOOL_AREA
   )
@@ -129,7 +146,11 @@ export function computeCommissions(
     const key = followOnKey(m)
     if (!key) continue
     const first = firstOf.get(key)
-    if (!first || m.submission_date < first.submission_date || (m.submission_date === first.submission_date && m.id < first.id)) {
+    if (
+      !first ||
+      m.submission_date < first.submission_date ||
+      (m.submission_date === first.submission_date && m.id < first.id)
+    ) {
       firstOf.set(key, m)
     }
   }
@@ -153,6 +174,16 @@ export function computeCommissions(
       const quarter = quarterOf(matter.submission_date)
       const applicants = Math.max(1, matter.applicant_count ?? 1)
 
+      const isService = matter.practice_area === SERVICE_AREA
+      const share = isService ? serviceShare(matter.description) : 1
+      const serviceNote = !isService
+        ? ''
+        : share === 1
+          ? 'Service: counted by close date'
+          : share === 0.5
+            ? 'Review service: half rate, counted by close date'
+            : 'Service type not recognised from the description: $0'
+
       let submittedBy: string | null = null
       let bonus = 0
       let bonusNote = ''
@@ -160,9 +191,15 @@ export function computeCommissions(
         submittedBy = resolve(matter.responsible_attorney)
         const quarterCount = perQuarter.get(`${submittedBy}|${quarter}`) ?? 0
         if (quarterCount >= BONUS_QUARTER_TARGET) {
-          bonus = submissionBonus(applicants)
+          bonus = Math.round(submissionBonus(applicants) * (share ?? 0))
+          bonusNote = serviceNote
         } else {
-          bonusNote = `Not paid yet: ${quarterCount} of ${BONUS_QUARTER_TARGET} submitted this quarter`
+          bonusNote = [
+            `Not paid yet: ${quarterCount} of ${BONUS_QUARTER_TARGET} submitted this quarter`,
+            serviceNote,
+          ]
+            .filter(Boolean)
+            .join(' · ')
         }
       } else {
         bonusNote = 'No responsible attorney'
@@ -187,7 +224,17 @@ export function computeCommissions(
         }
       }
 
-      return { matter, quarter, applicants, submittedBy, bonus, bonusNote, consultedBy, conversion, conversionNote }
+      return {
+        matter,
+        quarter,
+        applicants,
+        submittedBy,
+        bonus,
+        bonusNote,
+        consultedBy,
+        conversion,
+        conversionNote,
+      }
     })
 
   // Per person, per quarter.

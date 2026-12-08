@@ -8,6 +8,7 @@ import { can } from '@/lib/auth/permissions'
 import { getCurrentUser } from '@/lib/auth/session'
 import { fetchSubmissionsWithHistory, lastMonths } from '@/lib/dashboard/submissions'
 import { CommissionsPanel } from '@/components/CommissionsPanel'
+import { SERVICE_AREA } from '@/lib/commissions/commissions'
 import { canOpenTool } from '@/lib/tools/registry'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -56,8 +57,12 @@ export default async function MonthlySubmissionsPage({
 
   const allSubmitted = result.data.filter((s): s is Submission => s.submission_date !== null)
   // The month views only show the last 12 months; commissions use everything fetched.
+  // Service matters are in the commissions only: they have no Submission Date.
   const submissions = allSubmitted.filter(
-    (s) => s.submission_date >= rangeStart && inSegment(s.practice_area, segment)
+    (s) =>
+      s.submission_date >= rangeStart &&
+      inSegment(s.practice_area, segment) &&
+      s.practice_area !== SERVICE_AREA
   )
   const roster = [...new Set(submissions.map((s) => s.responsible_attorney ?? 'Unassigned'))].sort()
   const syncedAt = latest.data?.[0]?.synced_at as string | undefined
@@ -74,10 +79,7 @@ export default async function MonthlySubmissionsPage({
         </div>
       </div>
 
-      <DashboardTabs
-        active={segment}
-        hrefFor={(s) => `/tools/monthly-submissions?team=${s}`}
-      />
+      <DashboardTabs active={segment} hrefFor={(s) => `/tools/monthly-submissions?team=${s}`} />
 
       <CollapsiblePanel
         id="submissions-by-month"
@@ -108,7 +110,7 @@ export default async function MonthlySubmissionsPage({
         <CollapsiblePanel
           id="commissions"
           title="Commissions and bonuses"
-          desc="Per consultant, by quarter. Only submitted applications count, in the quarter they were submitted"
+          desc="Per consultant, by quarter. Only submitted applications count, in the quarter they were submitted (service matters, in the quarter they were closed)"
         >
           <CommissionsPanel
             matters={allSubmitted}
@@ -119,10 +121,13 @@ export default async function MonthlySubmissionsPage({
             Conversion commission goes to whoever consulted with the client before sign-up, by case
             type and number of applicants. A PR application where &ldquo;Was PNP App completed with
             IPC&rdquo; says yes in Clio pays 50%. Otherwise, a later PR or PNP application for a
-            client who already had one earns no new conversion commission. The submission bonus
-            goes to the responsible attorney who submitted it (single $50, couple $70, family
-            $100), and is only paid once they have submitted 15 applications in the quarter (the number submitted is always shown). Every matter is
-            treated as full representation; review services are not yet paid at half. School admission has no commission rates, so it is not included.
+            client who already had one earns no new conversion commission. The submission bonus goes
+            to the responsible attorney who submitted it (single $50, couple $70, family $100), and
+            is only paid once they have submitted 15 applications in the quarter (the number
+            submitted is always shown). Service matters (Application Guidance and Review Service)
+            have no Submission Date, so they count when closed; reconsideration, ADR and PFL pay the
+            full bonus and review services pay half, read from the matter description. School
+            admission has no commission rates, so it is not included.
           </div>
         </CollapsiblePanel>
       )}
@@ -131,8 +136,8 @@ export default async function MonthlySubmissionsPage({
         A matter counts in the month of its Submission Date, whether it is still open or has since
         closed. Applications are the number of applicants on each matter. A conversion is credited
         to the person who consulted with the client before sign-up, in the month the matter was
-        submitted, even if someone else submitted it. School admission matters
-        are counted on their own tab, not in the immigration figures.
+        submitted, even if someone else submitted it. School admission matters are counted on their
+        own tab, not in the immigration figures.
         {syncedAt && <> Data last synced from Clio {formatSynced(syncedAt)}.</>}
       </div>
     </main>

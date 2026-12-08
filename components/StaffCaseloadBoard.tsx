@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from 'react'
 import type { OwnerField } from '@/lib/dashboard/assistants'
-import { ATTENTION_STAGES, PIPELINE_STAGE_ORDER } from '@/lib/dashboard/stages'
+import {
+  ATTENTION_STAGES,
+  PIPELINE_STAGE_ORDER,
+  PRE_SUBMISSION_STAGES,
+} from '@/lib/dashboard/stages'
 
 type Matter = {
   id: number
@@ -151,7 +155,15 @@ export function StaffCaseloadBoard({
         {rows.map((r) => (
           <button key={r.name} className="staff-row" onClick={() => setSelected(r.name)}>
             <span>{r.name}</span>
-            <span className="count">{r.matters.length} matters &rsaquo;</span>
+            <span className="count">
+              {r.matters.length} matters &middot;{' '}
+              {
+                r.matters.filter(
+                  (m) => m.matter_stage && PRE_SUBMISSION_STAGES.includes(m.matter_stage)
+                ).length
+              }{' '}
+              not submitted &rsaquo;
+            </span>
           </button>
         ))}
       </div>

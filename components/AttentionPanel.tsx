@@ -26,9 +26,12 @@ function MatterNumber({ n }: { n: string | null }) {
   return n ? <span className="compact-meta">&middot; {n}</span> : null
 }
 
-type Tier = '0' | '30' | '60' | '90'
+// The four age bands, plus a view that ignores age and lists everything with an
+// IRCC deadline, soonest first.
+type AgeTier = '0' | '30' | '60' | '90'
+type Tier = AgeTier | 'deadline'
 
-const TIER_RANGES: Record<Tier, { min: number; max: number | null }> = {
+const TIER_RANGES: Record<AgeTier, { min: number; max: number | null }> = {
   '0': { min: 0, max: 29 },
   '30': { min: 30, max: 59 },
   '60': { min: 60, max: 89 },
@@ -130,18 +133,32 @@ const PAGE_SIZE = 15
 export function AttentionPanel({ matters }: { matters: Matter[] }) {
   const [tier, setTier] = useState<Tier>('90')
   const [page, setPage] = useState(1)
-  const range = TIER_RANGES[tier]
+  const byDeadline = tier === 'deadline'
 
-  const notYetSubmittedAll = matters
-    .filter((m) => {
-      if (!m.matter_stage || !PRE_SUBMISSION_STAGES.includes(m.matter_stage)) return false
-      const d = daysSince(m.open_date)
-      if (d === null || d < range.min) return false
-      if (range.max !== null && d > range.max) return false
-      return true
-    })
-    .map((m) => ({ ...m, days: daysSince(m.open_date)! }))
-    .sort((a, b) => b.days - a.days)
+  const inPrep = matters.filter(
+    (m) => m.matter_stage && PRE_SUBMISSION_STAGES.includes(m.matter_stage)
+  )
+  // Every matter still in prep that has an IRCC deadline, whatever its age.
+  const withDeadline = inPrep.filter((m) => m.ircc_deadline)
+
+  const notYetSubmittedAll = (
+    byDeadline
+      ? withDeadline
+      : inPrep.filter((m) => {
+          const range = TIER_RANGES[tier as AgeTier]
+          const d = daysSince(m.open_date)
+          if (d === null || d < range.min) return false
+          if (range.max !== null && d > range.max) return false
+          return true
+        })
+  )
+    .map((m) => ({ ...m, days: daysSince(m.open_date) }))
+    .sort((a, b) =>
+      byDeadline
+        ? // Soonest first; deadlines already passed come first of all.
+          daysUntil(a.ircc_deadline!) - daysUntil(b.ircc_deadline!)
+        : (b.days ?? 0) - (a.days ?? 0)
+    )
 
   const totalPages = Math.max(1, Math.ceil(notYetSubmittedAll.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -170,7 +187,20 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
         <button className={tier === '90' ? 'active' : ''} onClick={() => selectTier('90')}>
           90+ days
         </button>
+        <button
+          className={tier === 'deadline' ? 'active' : ''}
+          onClick={() => selectTier('deadline')}
+          title="Every matter still in prep that has an IRCC deadline, soonest first"
+        >
+          By IRCC deadline ({withDeadline.length})
+        </button>
       </div>
+      {byDeadline && (
+        <div className="count-note" style={{ marginTop: 0, marginBottom: 12 }}>
+          Every matter still in prep that has an IRCC deadline, whatever its age &middot; soonest
+          deadline first
+        </div>
+      )}
       {notYetSubmitted.length > 0 ? (
         notYetSubmitted.map((m) => (
           <div className="att-row" key={m.id}>
@@ -185,21 +215,35 @@ export function AttentionPanel({ matters }: { matters: Matter[] }) {
               </div>
             </div>
             <div className="right" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-              <span className={`chip ${agingChipClass(m.days)}`}>{m.days}d</span>
-              {m.ircc_deadline &&
-                (() => {
-                  const days = daysUntil(m.ircc_deadline)
-                  return (
-                    <span className={`chip ${deadlineChipClass(days)}`}>
-                      IRCC deadline: {formatDate(m.ircc_deadline)} &middot; {relativeLabel(days)}
+              {(() => {
+                const age =
+                  m.days !== null ? (
+                    <span key="age" className={`chip ${agingChipClass(m.days)}`}>
+                      {m.days}d
                     </span>
-                  )
-                })()}
+                  ) : null
+                const due = m.ircc_deadline
+                  ? (() => {
+                      const days = daysUntil(m.ircc_deadline)
+                      return (
+                        <span key="due" className={`chip ${deadlineChipClass(days)}`}>
+                          IRCC deadline: {formatDate(m.ircc_deadline)} &middot; {relativeLabel(days)}
+                        </span>
+                      )
+                    })()
+                  : null
+                // In the deadline view the deadline is what matters, so it leads.
+                return byDeadline ? [due, age] : [age, due]
+              })()}
             </div>
           </div>
         ))
       ) : (
-        <div className="att-empty">Nothing in this range.</div>
+        <div className="att-empty">
+          {byDeadline
+            ? 'No matter still in prep has an IRCC deadline set.'
+            : 'Nothing in this range.'}
+        </div>
       )}
       {notYetSubmittedAll.length > PAGE_SIZE && (
         <PaginationBar

@@ -99,9 +99,14 @@ function daysOpen(openDate: string | null): number | null {
 
 // The bucket for clicking the card's active total: every active matter.
 const ACTIVE = 'active'
+// Everything still in prep, before Submitted, whatever its age.
+const NOT_SUBMITTED = 'not-submitted'
 
 function bucketMatters(matters: Matter[], key: string): Matter[] {
   if (key === ACTIVE) return matters
+  if (key === NOT_SUBMITTED) {
+    return matters.filter((m) => m.matter_stage && PRE_SUBMISSION_STAGES.includes(m.matter_stage))
+  }
   if (key === 'other') {
     return matters.filter((m) => !m.matter_stage || !KNOWN_STAGES.has(m.matter_stage))
   }
@@ -120,6 +125,7 @@ function bucketMatters(matters: Matter[], key: string): Matter[] {
 
 function bucketLabel(key: string): string {
   if (key === ACTIVE) return 'All active matters'
+  if (key === NOT_SUBMITTED) return 'Not yet submitted'
   const column = COLUMNS.find((c) => c.key === key)
   if (column) return column.label
   if (key === 'adr') return ADR_STAGE
@@ -229,6 +235,7 @@ export function ConsultantPipelines({
   const isOther = selected?.bucket === 'other'
   const isAdr = selected?.bucket === 'adr'
   const isActiveList = selected?.bucket === ACTIVE
+  const isNotSubmitted = selected?.bucket === NOT_SUBMITTED
   const bucketRows = selectedLead ? bucketMatters(selectedLead.matters, selected.bucket) : []
   // What the two filters can choose from: the stages and case types actually in this list.
   const NO_STAGE = '__none'
@@ -246,6 +253,12 @@ export function ConsultantPipelines({
         .sort((a, b) => {
         if (isAdr) {
           // Soonest deadline first; matters with no deadline set go last.
+          const soon = (m: Matter) => (m.ircc_deadline ? daysUntil(m.ircc_deadline) : Infinity)
+          const diff = soon(a) - soon(b)
+          if (diff !== 0 && !Number.isNaN(diff)) return diff
+        }
+        if (isNotSubmitted) {
+          // Soonest IRCC deadline first; matters with none follow, oldest first.
           const soon = (m: Matter) => (m.ircc_deadline ? daysUntil(m.ircc_deadline) : Infinity)
           const diff = soon(a) - soon(b)
           if (diff !== 0 && !Number.isNaN(diff)) return diff
@@ -291,6 +304,7 @@ export function ConsultantPipelines({
       <div className="cp-grid">
         {visible.map((lead) => {
           const total = lead.matters.length
+          const notSubmitted = bucketMatters(lead.matters, NOT_SUBMITTED).length
           const share = firmTotal ? Math.round((total / firmTotal) * 100) : 0
           return (
             <div
@@ -313,17 +327,31 @@ export function ConsultantPipelines({
                     </Link>
                   )}
                 </div>
-                <button
-                  className={`cp-total${selected?.lead === lead.name && selected.bucket === ACTIVE ? ' active' : ''}`}
-                  disabled={total === 0}
-                  onClick={() => toggle(lead.name, ACTIVE)}
-                  aria-pressed={selected?.lead === lead.name && selected.bucket === ACTIVE}
-                  aria-label={`${lead.name}, all ${total} active matters`}
-                  title="See all of their active matters"
-                >
-                  <span className="cp-total-num">{total}</span>
-                  <span className="cp-role">active</span>
-                </button>
+                <div className="cp-totals">
+                  <button
+                    className={`cp-total${selected?.lead === lead.name && selected.bucket === ACTIVE ? ' active' : ''}`}
+                    disabled={total === 0}
+                    onClick={() => toggle(lead.name, ACTIVE)}
+                    aria-pressed={selected?.lead === lead.name && selected.bucket === ACTIVE}
+                    aria-label={`${lead.name}, all ${total} active matters`}
+                    title="See all of their active matters"
+                  >
+                    <span className="cp-total-num">{total}</span>
+                    <span className="cp-role">active</span>
+                  </button>
+                  {/* A small caseload can hide a big pile of work not yet submitted. */}
+                  <button
+                    className={`cp-total alt${selected?.lead === lead.name && selected.bucket === NOT_SUBMITTED ? ' active' : ''}`}
+                    disabled={notSubmitted === 0}
+                    onClick={() => toggle(lead.name, NOT_SUBMITTED)}
+                    aria-pressed={selected?.lead === lead.name && selected.bucket === NOT_SUBMITTED}
+                    aria-label={`${lead.name}, ${notSubmitted} matters not yet submitted`}
+                    title="Matters still in prep, not yet submitted"
+                  >
+                    <span className="cp-total-num">{notSubmitted}</span>
+                    <span className="cp-role">not submitted</span>
+                  </button>
+                </div>
               </div>
 
               <div className="cp-share">
@@ -450,7 +478,11 @@ export function ConsultantPipelines({
               <div className="cp-role">
                 {detail.length} case{detail.length === 1 ? '' : 's'} &middot; {detailApplicants}{' '}
                 applicant{detailApplicants === 1 ? '' : 's'} &middot;{' '}
-                {isAdr ? 'soonest deadline first' : isSubmission ? 'most overdue first' : 'oldest first'}
+                {isAdr || isNotSubmitted
+                  ? 'soonest deadline first, then oldest'
+                  : isSubmission
+                    ? 'most overdue first'
+                    : 'oldest first'}
               </div>
             </div>
             <div className="cp-detail-actions">
@@ -562,6 +594,22 @@ export function ConsultantPipelines({
                       )
                     ) : isSubmission ? (
                       <SubmissionPill m={m} />
+                    ) : isNotSubmitted ? (
+                      <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {m.ircc_deadline && (
+                          <span
+                            className={`cp-age ${deadlineChipClass(daysUntil(m.ircc_deadline))}`}
+                            title={`IRCC deadline ${formatDate(m.ircc_deadline)}`}
+                          >
+                            due {relativeLabel(daysUntil(m.ircc_deadline))}
+                          </span>
+                        )}
+                        {days != null && (
+                          <span className={`cp-age ${ageClass(days)}`} title={`${days} days open`}>
+                            {days}d
+                          </span>
+                        )}
+                      </span>
                     ) : (
                       days != null && (
                         <span className={`cp-age ${ageClass(days)}`} title={`${days} days open`}>

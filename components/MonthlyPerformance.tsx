@@ -14,6 +14,8 @@ export type Submission = {
   pnp_with_ipc: string | null
   client_name: string | null
   practice_area: string | null
+  // Free text from Clio; tells which kind of service a service matter is.
+  description: string | null
   matter_stage: string | null
   status: string | null
   responsible_attorney: string | null

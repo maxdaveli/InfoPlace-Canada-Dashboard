@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { EarningsPie } from '@/components/EarningsPie'
 import {
   BONUS_QUARTER_TARGET,
@@ -8,6 +8,7 @@ import {
   type CommissionLine,
   type CommissionMatter,
 } from '@/lib/commissions/commissions'
+import { groupByMonth, monthOf, monthsIn, type MonthChoice } from '@/lib/commissions/months'
 
 const QUARTERS = [1, 2, 3, 4] as const
 type Kind = 'commissions' | 'bonuses'
@@ -35,6 +36,7 @@ export function CommissionsPanel({
 }) {
   const [year, setYear] = useState(years[0])
   const [quarter, setQuarter] = useState<'all' | 1 | 2 | 3 | 4>('all')
+  const [month, setMonth] = useState<MonthChoice>('all')
   const [open, setOpen] = useState<string | null>(null)
 
   const { lines, people } = useMemo(() => computeCommissions(matters, year), [matters, year])
@@ -60,10 +62,12 @@ export function CommissionsPanel({
     .map(([type, n]) => `${type} (${n})`)
     .join(', ')
 
-  const inQuarter = (l: CommissionLine) => quarter === 'all' || l.quarter === quarter
+  const inPeriod = (l: CommissionLine) =>
+    (quarter === 'all' || l.quarter === quarter) &&
+    (month === 'all' || monthOf(l.matter.submission_date) === month)
   // Commissions list the matters someone consulted on; bonuses, the ones someone submitted.
-  const commissionDetail = lines.filter((l) => l.consultedBy && inQuarter(l))
-  const bonusDetail = lines.filter((l) => l.submittedBy && inQuarter(l))
+  const commissionDetail = lines.filter((l) => l.consultedBy && inPeriod(l))
+  const bonusDetail = lines.filter((l) => l.submittedBy && inPeriod(l))
 
   function exportCsv(kind: Kind) {
     const isCommission = kind === 'commissions'
@@ -96,7 +100,9 @@ export function CommissionsPanel({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${kind}-${year}-${quarter === 'all' ? 'all-quarters' : `q${quarter}`}.csv`
+    const period =
+      month !== 'all' ? `m${month}` : quarter === 'all' ? 'all-quarters' : `q${quarter}`
+    a.download = `${kind}-${year}-${period}.csv`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -263,18 +269,38 @@ export function CommissionsPanel({
                 </tr>
               </thead>
               <tbody>
-                {detail.map((l) => (
-                  <tr key={l.matter.id}>
-                    <td className="client">{l.matter.client_name ?? '—'}</td>
-                    <td>{l.matter.display_number ?? '—'}</td>
-                    <td>{l.matter.practice_area ?? '—'}</td>
-                    <td className="num">{l.applicants}</td>
-                    <td>{l.matter.submission_date}</td>
-                    <td>{(isCommission ? l.consultedBy : l.submittedBy) ?? '—'}</td>
-                    <td className="num">{money(isCommission ? l.conversion : l.bonus)}</td>
-                    <td>{isCommission ? l.conversionNote : l.bonusNote}</td>
-                  </tr>
-                ))}
+                {groupByMonth(detail, (l) => l.matter.submission_date).map((g) => {
+                  const total = g.rows.reduce(
+                    (t, l) => t + (isCommission ? l.conversion : l.bonus),
+                    0
+                  )
+                  return (
+                    <Fragment key={g.key}>
+                      <tr>
+                        <td
+                          colSpan={8}
+                          className="client"
+                          style={{ background: 'var(--warmgrey)' }}
+                        >
+                          {g.label} · {g.rows.length} matter{g.rows.length === 1 ? '' : 's'}
+                          {total > 0 && ` · ${money(total)}`}
+                        </td>
+                      </tr>
+                      {g.rows.map((l) => (
+                        <tr key={l.matter.id}>
+                          <td className="client">{l.matter.client_name ?? '—'}</td>
+                          <td>{l.matter.display_number ?? '—'}</td>
+                          <td>{l.matter.practice_area ?? '—'}</td>
+                          <td className="num">{l.applicants}</td>
+                          <td>{l.matter.submission_date}</td>
+                          <td>{(isCommission ? l.consultedBy : l.submittedBy) ?? '—'}</td>
+                          <td className="num">{money(isCommission ? l.conversion : l.bonus)}</td>
+                          <td>{isCommission ? l.conversionNote : l.bonusNote}</td>
+                        </tr>
+                      ))}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -289,7 +315,10 @@ export function CommissionsPanel({
         <select
           className="control-select"
           value={year}
-          onChange={(e) => setYear(Number(e.target.value))}
+          onChange={(e) => {
+            setYear(Number(e.target.value))
+            setMonth('all')
+          }}
           aria-label="Year"
         >
           {years.map((y) => (
@@ -301,15 +330,31 @@ export function CommissionsPanel({
         <select
           className="control-select"
           value={quarter}
-          onChange={(e) =>
+          onChange={(e) => {
             setQuarter(e.target.value === 'all' ? 'all' : (Number(e.target.value) as 1 | 2 | 3 | 4))
-          }
+            setMonth('all')
+          }}
           aria-label="Quarter"
         >
           <option value="all">All quarters</option>
           {QUARTERS.map((q) => (
             <option key={q} value={q}>
               Q{q}
+            </option>
+          ))}
+        </select>
+        <select
+          className="control-select"
+          value={month}
+          onChange={(e) =>
+            setMonth(e.target.value === 'all' ? 'all' : (Number(e.target.value) as MonthChoice))
+          }
+          aria-label="Month"
+        >
+          <option value="all">All months</option>
+          {monthsIn(quarter).map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
             </option>
           ))}
         </select>
