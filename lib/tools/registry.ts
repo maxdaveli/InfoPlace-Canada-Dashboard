@@ -68,6 +68,14 @@ export const TOOLS: Tool[] = [
     roles: ['admin', 'finance'],
     href: () => '/tools/monthly-submissions',
   },
+  {
+    id: 'staff-targets',
+    title: 'Staff Targets',
+    description:
+      'Monthly targets and actuals for everyone — what was aimed at, what landed, and where the gaps are.',
+    roles: ['admin', 'staff'],
+    href: () => '/tools/staff-targets',
+  },
 ]
 
 export function toolsFor(role: Role, grants: Grant[] = []): Tool[] {
